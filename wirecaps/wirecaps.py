@@ -28,9 +28,7 @@ def encode(payload, dictionary):
     return blob
 
 
-def solve(spec, base=Path("."), *, objective="dictionary"):
-    if objective not in ("dictionary", "payload", "total"):
-        raise ValueError("unknown byte objective")
+def _inputs(spec, base, limit):
     atoms = spec["atoms"]
     files = spec["files"]
     if (
@@ -42,8 +40,8 @@ def solve(spec, base=Path("."), *, objective="dictionary"):
     atoms = [s.encode() for s in atoms]
     if sum(map(len, atoms)) > 32768 or len(set(atoms)) != len(atoms):
         raise ValueError("use distinct atoms totalling at most 32768 bytes")
-    if not isinstance(files, list) or not 1 <= len(files) <= 10:
-        raise ValueError("supply 1..10 files")
+    if not isinstance(files, list) or not 1 <= len(files) <= limit:
+        raise ValueError(f"supply 1..{limit} files")
     payloads = []
     caps = []
     for f in files:
@@ -62,6 +60,67 @@ def solve(spec, base=Path("."), *, objective="dictionary"):
             raise ValueError("maximum payload size is 32768 bytes")
         payloads.append(payload)
         caps.append(f["cap"])
+
+    return atoms, payloads, caps
+
+
+def _orders(atoms):
+    for n in range(len(atoms) + 1):
+        yield from permutations(range(len(atoms)), n)
+
+
+def provision(spec, base=Path(".")):
+    """Install one dictionary for the whole workload, including oversized frames."""
+    atoms, payloads, caps = _inputs(spec, base, 256)
+    best = None
+    candidates = streams = 0
+    for order in _orders(atoms):
+        candidates += 1
+        dictionary = b"".join(atoms[i] for i in order)
+        misses = excess = payload = 0
+        sizes = []
+        for data, cap in zip(payloads, caps, strict=True):
+            size = len(encode(data, dictionary))
+            streams += 1
+            sizes.append(size)
+            payload += size
+            misses += size > cap
+            excess += max(0, size - cap)
+            # Unseen frames cannot undo misses or excess. Each requires at
+            # least two raw DEFLATE bytes, even for an empty final block.
+            remaining = len(payloads) - len(sizes)
+            lower = payload + 2 * remaining + len(dictionary)
+            score = (misses, excess, lower, len(dictionary), order)
+            if best is not None and score >= best:
+                break
+        else:
+            best = score
+            plan = {
+                "order": order,
+                "dictionary_hex": dictionary.hex(),
+                "sizes": sizes,
+                "misses": misses,
+                "excess": excess,
+                "payload": payload,
+                "dictionary_bytes": len(dictionary),
+                "total": payload + len(dictionary),
+            }
+    return {
+        "zlib": zlib.ZLIB_RUNTIME_VERSION,
+        "objective": "shared",
+        "candidates": candidates,
+        "streams": streams,
+        "caps": caps,
+        "plan": plan,
+    }
+
+
+def solve(spec, base=Path("."), *, objective="dictionary"):
+    if objective == "shared":
+        return provision(spec, base)
+    if objective not in ("dictionary", "payload", "total"):
+        raise ValueError("unknown byte objective")
+    atoms, payloads, caps = _inputs(spec, base, 10)
 
     def materialize(order):
         return b"".join(atoms[i] for i in order)
@@ -87,11 +146,7 @@ def solve(spec, base=Path("."), *, objective="dictionary"):
 
     # In the default mode dictionary size dominates all other objectives. Enumerate the grammar
     # cheaply, then compress one size layer at a time. Empty comes first.
-    orders = [
-        (sum(len(atoms[i]) for i in order), order)
-        for n in range(len(atoms) + 1)
-        for order in permutations(range(len(atoms)), n)
-    ]
+    orders = [(sum(len(atoms[i]) for i in order), order) for order in _orders(atoms)]
     orders.sort()
     rows = []
     solution = None
@@ -149,14 +204,14 @@ def solve(spec, base=Path("."), *, objective="dictionary"):
         "sizes": repair["sizes"],
     }
     masks = sorted({r["failure_mask"] for r in rows})
-    for count in range(1, len(files) + 1):
-        for subset in combinations(range(len(files)), count):
+    for count in range(1, len(payloads) + 1):
+        for subset in combinations(range(len(payloads)), count):
             bits = sum(1 << i for i in subset)
             if all(bits & m for m in masks):
                 report["minimum_conflict"] = subset
                 report["failure_masks"] = masks
                 report["relax_one"] = {}
-                for i in range(len(files)):
+                for i in range(len(payloads)):
                     best = min(
                         (r for r in rows if r["failure_mask"] == 1 << i),
                         key=lambda r: r["sizes"][i],
@@ -171,7 +226,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("spec", help="JSON file or demo")
     parser.add_argument(
-        "--objective", choices=["dictionary", "payload", "total"], default="dictionary"
+        "--objective",
+        choices=["dictionary", "payload", "total", "shared"],
+        default="dictionary",
     )
     args = parser.parse_args()
     try:

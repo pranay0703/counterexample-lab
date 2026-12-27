@@ -149,3 +149,62 @@ class Tests(unittest.TestCase):
                 self.assertEqual(chosen["order"], min(candidates, key=cost)[0])
         with self.assertRaises(ValueError):
             solve(spec, objective="average")
+
+    def test_shared_prioritizes_fewer_misses_over_smaller_excess(self):
+        spec = {
+            "atoms": ["longitude", "latitude", "timestamp"],
+            "files": [
+                {"text": "longitude:43", "cap": 4},
+                {"text": "latitude:56", "cap": 7},
+                {"text": "timestamp:1", "cap": 6},
+            ],
+        }
+        repair = solve(spec, objective="total")["minimum_extra_bytes"]
+        self.assertEqual(repair["total"], 3)
+        self.assertEqual(sum(n > 0 for n in repair["increase"]), 2)
+        plan = solve(spec, objective="shared")["plan"]
+        self.assertEqual((plan["misses"], plan["excess"]), (1, 4))
+        self.assertEqual(plan["order"], (0, 1, 2))
+
+    def test_shared_bounds_and_replay(self):
+        spec = {"atoms": ["a", "b"], "files": [{"text": "", "cap": 2}] * 256}
+        out = solve(spec, objective="shared")
+        self.assertEqual(out["candidates"], 5)
+        self.assertLess(out["streams"], 5 * 256)
+        self.assertEqual(out["plan"]["order"], ())
+        self.assertEqual(out["plan"]["sizes"], [2] * 256)
+        self.assertEqual(out["plan"]["total"], 512)
+        with self.assertRaises(ValueError):
+            solve(spec)
+        spec["files"].append({"text": "", "cap": 0})
+        with self.assertRaises(ValueError):
+            solve(spec, objective="shared")
+
+    def test_shared_bound_against_full_enumeration(self):
+        from itertools import permutations
+        from random import Random
+
+        rng = Random(931)
+        atoms = ["aa", "a", "b", "雪"]
+        texts = [rng.choice(atoms) * rng.randrange(20) for _ in range(17)]
+        rows = []
+        for k in range(5):
+            for order in permutations(range(4), k):
+                d = "".join(atoms[i] for i in order).encode()
+                sizes = [len(encode(x.encode(), d)) for x in texts]
+                rows.append((order, sizes, len(d)))
+        for _ in range(16):
+            files = [{"text": x, "cap": rng.randrange(10)} for x in texts]
+            expected = []
+            for order, sizes, length in rows:
+                over = [
+                    n - f["cap"]
+                    for n, f in zip(sizes, files, strict=True)
+                    if n > f["cap"]
+                ]
+                expected.append(
+                    (len(over), sum(over), length + sum(sizes), length, order, sizes)
+                )
+            out = solve({"atoms": atoms, "files": files}, objective="shared")["plan"]
+            keys = ("misses", "excess", "total", "dictionary_bytes", "order", "sizes")
+            self.assertEqual(tuple(out[key] for key in keys), min(expected))

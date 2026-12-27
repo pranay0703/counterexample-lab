@@ -97,3 +97,20 @@ installed **once across all batches** costs just 608 bytes, so the fixed
 plan then costs 5,302 bytes including provisioning. It still misses
 five packets at the 48-byte cap. The right objective depends on the
 distribution protocol.
+
+### What if the receiver installs one dictionary for the entire run?
+
+`python3 wirecaps.py caps.json --objective shared` accepts up to 256
+messages with individual caps and charges for one copy of the dictionary.
+The `plan` minimizes, in order, the number of oversized frames, total
+excess bytes, payload plus dictionary bytes, dictionary length and atom
+index sequence. A nonzero `misses` count means some frames **still do not
+fit**. This policy prefers fewer misses even when fixing them would cost
+more bytes. It omits the ten-message solver's minimum conflict search.
+
+Every ordered subset is considered. Once a partial score cannot beat the
+incumbent, the remaining frames are skipped. Future messages cannot reduce
+misses or excess and every complete raw DEFLATE stream needs at least
+two bytes. `streams` counts actual compressions. Every measured stream
+is decoded and compared with its input. The selected plan contains all
+sizes in input order and the dictionary as hex.
