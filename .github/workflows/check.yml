@@ -21,6 +21,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python lab.py test
       - run: python -m unittest discover -s checks
+      - run: python -m unittest discover -s watermarks/catalog
       - run: python lab.py demo
   engines:
     runs-on: ubuntu-24.04
@@ -37,3 +38,7 @@ jobs:
           go-version: '1.24.x'
           cache: false
       - run: python benchmarks/toolchain.py
+      - name: Install benchmark-only wheels
+        run: python -m pip install --only-binary=:all: --require-hashes -r benchmarks/linux-cp313.txt
+      - name: Cross-check public workloads
+        run: python benchmarks/public_workloads.py
