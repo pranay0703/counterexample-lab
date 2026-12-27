@@ -1,0 +1,17 @@
+{
+  "ends": [10, 20],
+  "producers": {
+    "orders": [["advance", "mark", 20], ["high", "data", 14, 3], ["low", "data", 4, 2]],
+    "returns": [["pause", "idle"], ["back", "resume"], ["refund", "data", 3, -5]],
+    "claims": [["settled", "mark", 20], ["claim", "data", 14, -3]],
+    "fees": [["paid", "mark", 20], ["fee", "data", 1, 1]]
+  },
+  "fences": [
+    ["back", "advance", 2],
+    ["back", "settled", 1],
+    ["advance", "pause", 2],
+    ["back", "paid", 1],
+    ["low", "pause", 9],
+    ["refund", "paid", 2]
+  ]
+}
