@@ -1,0 +1,10 @@
+{
+  "schema": "CREATE TABLE wallet (legacy INTEGER NOT NULL, shadow INTEGER NOT NULL); INSERT INTO wallet VALUES(0,0); CREATE TABLE receipts (amount INTEGER NOT NULL);",
+  "operations": {
+    "credit": {
+      "old": ["UPDATE wallet SET legacy=legacy+1", "INSERT INTO receipts VALUES(1)"],
+      "new": ["UPDATE wallet SET shadow=shadow+1", "INSERT INTO receipts VALUES(1)"]
+    }
+  },
+  "observe": "SELECT max(legacy,shadow)=sum(amount) AS ok, legacy, shadow, sum(amount) AS acknowledged FROM wallet CROSS JOIN receipts"
+}
