@@ -114,3 +114,38 @@ misses or excess and every complete raw DEFLATE stream needs at least
 two bytes. `streams` counts actual compressions. Every measured stream
 is decoded and compared with its input. The selected plan contains all
 sizes in input order and the dictionary as hex.
+
+On the [same 143 messages](../benchmarks/releases/provision-arm64.json)
+the shared plan uses atom indices `1, 4, 5, 0` at 48 bytes and `2, 5, 0`
+at 64 bytes, counting from zero. Both are **offline** choices. All plans
+charge for every payload, including oversize frames, and one dictionary
+per installation. Headers, identifiers and any fragmentation costs are
+excluded. The per-batch policy installs a fresh dictionary fifteen times,
+even if an order repeats.
+
+| Cap | Policy | Misses | Excess | Payload | Installed | Combined |
+|---|---|---:|---:|---:|---:|---:|
+| 48 | Fixed six once | 5 | 7 | 4,694 | 608 | 5,302 |
+| 48 | Best of 720 six-atom orders once | 2 | 4 | 4,627 | 608 | 5,235 |
+| 48 | Any ordered subset once | 2 | 4 | 4,664 | 405 | **5,069** |
+| 48 | Any ordered subset per batch | 2 | 4 | 4,808 | 3,241 | 8,049 |
+| 64 | Fixed six once | 0 | 0 | 4,694 | 608 | 5,302 |
+| 64 | Best of 720 six-atom orders once | 0 | 0 | 4,627 | 608 | 5,235 |
+| 64 | Any ordered subset once | 0 | 0 | 4,714 | 304 | **5,018** |
+| 64 | Any ordered subset per batch | 0 | 0 | 5,239 | 1,515 | 6,754 |
+
+The best full-length order (`2, 1, 3, 4, 5, 0`) still wins on payload
+alone. Charging for installation reverses that result. The two 48-byte
+misses are unavoidable in this grammar on zlib 1.2.12. Even choosing a
+different dictionary per message, held-out packets 89 and 90 (one-based)
+require at least 49 and 51 bytes respectively.
+
+Run `python3 benchmarks/releases/provision.py --check` from the root to
+verify the archive. Omit `--check` to report results on another build.
+The [control](../benchmarks/releases/provision.py) independently visits
+the dictionary prefix tree and compresses all 279,851 dictionary-message
+pairs directly with zlib. It checks every chosen order and packet size in
+both the single-install and per-batch plans. The single-install solver
+measures 172,159 streams at 48 bytes and 265,549 at 64. All optimized
+plans in this table use the same misses-first policy. The per-batch
+totals happen to match the earlier `total` objective on these messages.

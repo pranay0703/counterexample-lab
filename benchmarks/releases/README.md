@@ -37,3 +37,7 @@ for the different measurement boundaries.
 * `python3 preprocess.py` compares [fresh and cloned starts](../../buildbraid/#branching-from-independent-starts)
   on real source changes with deliberately varied build rules. This takes
   a full Git checkout and the documented POSIX build tools.
+* `python3 provision.py --check` independently prices every ordered
+  dictionary against the 143 USGS messages. Compare [single installation
+  and per-batch delivery](../../wirecaps/#what-if-the-receiver-installs-one-dictionary-for-the-entire-run)
+  on zlib 1.2.12. Omit `--check` to regenerate on another version.
