@@ -4,6 +4,7 @@ import argparse
 import json
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
 
 EXAMPLE = Path(__file__).with_name("shifts.json")
@@ -52,7 +53,7 @@ class Budget:
             )
 
 
-def enumerate_paths(ticks, ceiling, change, low, means, budget):
+def enumerate_paths(ticks, ceiling, change, low, means, budget, *, track=True):
     # Key: last value, partial sums of active windows, trailing and peak run.
     layer = {(None, (0,) * len(means), 0, 0): Paths(1, b"", 0)}
     for t in range(ticks):
@@ -78,7 +79,7 @@ def enumerate_paths(ticks, ceiling, change, low, means, budget):
                         break
                     updated[i] = total if t + 1 < b else 0
                 else:
-                    run = tail + 1 if value <= low else 0
+                    run = tail + 1 if track and value <= low else 0
                     key = (value, tuple(updated), run, max(peak, run))
                     starts = paths.starts if run <= peak else 0
                     if run and run >= peak:
@@ -100,11 +101,39 @@ def enumerate_paths(ticks, ceiling, change, low, means, budget):
     return layer
 
 
+def conflict(args, budget):
+    """Test report subsets in size order, retaining a path for each deletion."""
+    *rules, means = args
+    indices = range(len(means))
+
+    def possible(group):
+        layer = enumerate_paths(*rules, [means[i] for i in group], budget, track=False)
+        return next(iter(layer.values()), None)
+
+    for n in range(1, len(means) + 1):
+        for group in combinations(indices, n):
+            if n < len(means) and possible(group) is not None:
+                continue
+            evidence = {}
+            for dropped in group:
+                path = possible([i for i in group if i != dropped])
+                if path is None:
+                    raise RuntimeError("nonminimal conflict")
+                evidence[dropped] = list(path.example)
+            return {
+                "histories": 0,
+                "minimum_conflict": list(group),
+                "drop_examples": evidence,
+            }
+    raise RuntimeError("no conflict found")
+
+
 def solve(spec):
     args = parse(spec)
-    layer = enumerate_paths(*args, Budget())
+    budget = Budget()
+    layer = enumerate_paths(*args, budget)
     if not layer:
-        return {"histories": 0}
+        return conflict(args, budget)
     counts = defaultdict(int)
     starts = defaultdict(int)
     examples = {}

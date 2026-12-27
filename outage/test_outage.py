@@ -65,3 +65,31 @@ class Bounds(unittest.TestCase):
         for report in [[0, 0, 1], [0, 4, True], [0, 7, 1]]:
             with self.assertRaises(ValueError):
                 solve(model(means=[report]))
+
+
+class Contradictions(unittest.TestCase):
+    def test_three_way(self):
+        spec = model(ticks=2, means=[[0, 1, 0], [1, 2, 0], [0, 2, 1]])
+        r = solve(spec)
+        self.assertEqual(r["minimum_conflict"], [0, 1, 2])
+        for omitted, path in r["drop_examples"].items():
+            self.assertEqual(
+                [
+                    i
+                    for i, (a, b, m) in enumerate(spec["means"])
+                    if int(sum(path[a:b]) / (b - a) + 0.5) != m
+                ],
+                [omitted],
+            )
+
+    def test_global_minimum_beats_first_irreducible_conflict(self):
+        r = solve(
+            model(
+                ticks=3, means=[[0, 1, 0], [1, 2, 0], [0, 2, 1], [2, 3, 0], [2, 3, 1]]
+            )
+        )
+        self.assertEqual(r["minimum_conflict"], [3, 4])
+
+    def test_slope_alone_prevents_transition(self):
+        r = solve(model(means=[[0, 1, 2], [1, 2, 0]]))
+        self.assertEqual(r["minimum_conflict"], [0, 1])
