@@ -92,3 +92,61 @@ Mergegrid additionally constructs a withdrawal set, membership classification
 and a charge certificate. Only the objective is compared across methods.
 A separate test enumerates protected Starlette subsets and verifies each
 certificate. [Reproduction details](../benchmarks/releases/).
+
+## Protect every passing pair in one batch
+
+Run `python3 anchors.py scan.json --weights prices.json` with the same
+[scan and costs](deferrals.py), or omit the prices for unit costs. Each
+entry of `plans` protects one pair and gives a minimum-cost withdrawal
+list under the conservative policy. The entries are separate alternatives.
+If the scan has no passing cell the list is empty. For membership across
+all optima or a dual certificate, use the individual cut solver.
+
+Any kept rows and columns must form an all-pass rectangle. Prices are
+nonnegative, so an optimum can always be extended to a maximal rectangle.
+The column set of such a rectangle is the intersection of the passing
+sets of its rows. Enumerate distinct nonempty intersections, then take
+every row containing each intersection. This is the
+[maximal biclique view of formal concepts](https://link.springer.com/article/10.1080/18756891.2013.819179).
+One rectangle gives a feasible price to every pair it contains. Keeping the
+cheapest witness per pair gives all the answers. If the number of distinct
+intersections exceeds the number of cells, switch to individual protected
+cuts. A square matrix with failures only along its diagonal shows why the
+guard matters.
+
+### Can a solver exploit the same structure?
+
+The PyPI grid has only seven distinct nonempty row neighborhoods. They
+are nested or disjoint. This property makes every nonempty intersection
+equal to a member of the family. A specialized set-based control checks
+that property and scans the members directly. The
+[SciPy maximum-flow](https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.csgraph.maximum_flow.html)
+controls merge identical neighborhoods on both sides and sum their
+weights. Keeping one member of such a group allows retaining the entire
+group. This leaves eight different protected cases. They share only a
+source and sink in one sparse graph. A global maximum must saturate the
+maximum possible flow in each independent block. Summing each block's
+source flows recovers its individual price.
+
+| 22 prices, median µs | Rectangles | Nested sets | SciPy Dinic | SciPy Edmonds–Karp |
+|---|---:|---:|---:|---:|
+| Unit | 25.04 | 29.02 | 142.46 | 177.73 |
+| Partner count plus one | 24.62 | 28.25 | 138.88 | 186.15 |
+
+In the [initial trial](../benchmarks/releases/flow-initial-arm64.json)
+the nested-set control won both rows. The solver built the full list
+of failures even though it only needed passing cells. The
+[revised implementation](anchors.py) validates once, gathers passing
+pairs while encoding the masks, then prices the rows and columns as
+it partitions them. Both Python methods use the revised validator and
+the nested control now uses set membership throughout.
+
+[Final results](../benchmarks/releases/flow-batch-arm64.json) cover 120
+rounds per policy, cycling through all 24 method orders five times after
+a warmup. The rectangle method beat the nested control in 101 and 109
+rounds respectively, and both SciPy methods in every round. Timing
+includes graph creation and extracting prices. Only the rectangle method
+also emits a withdrawal list for each pair. SciPy takes the validated
+matrix directly. These are custom algorithms on one small, unusually
+structured matrix. Run `python3 benchmarks/releases/flow_batch.py` from
+the repository root to compare every cost with the original cut solver.

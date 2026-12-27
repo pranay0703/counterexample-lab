@@ -9,6 +9,7 @@ import trials  # noqa: F401
 from versions import HERE, grid, registry  # isort: skip
 from withdrawals import anchored, controls  # isort: skip
 
+from anchors import protected
 from deferrals import solve, verify
 
 
@@ -31,6 +32,24 @@ class PublicReleases(unittest.TestCase):
             self.assertEqual(expected, data["accepted"][name])
         self.assertEqual(len(data["accepted"]), 16)
         self.assertEqual(len(data["starlette"]), 12)
+
+    def test_batch_prices_and_trials(self):
+        scan = grid()
+        for policy, costs in controls(scan).items():
+            report = protected(scan, costs)
+            self.assertEqual(report["rectangles"], 7)
+            plans = report["plans"]
+            self.assertEqual(
+                [tuple(p["keep"]) for p in plans],
+                [pair for pair, _ in anchored(scan, costs)],
+            )
+            for name in ("withdrawals", "flow-initial", "flow-batch"):
+                raw = json.loads((HERE / f"{name}-arm64.json").read_text())
+                record = raw["comparisons"][policy]
+                self.assertEqual(record["costs"], [p["cost"] for p in plans])
+                for method, ns in record["ns"].items():
+                    self.assertEqual(len(ns), 24 if name == "withdrawals" else 120)
+                    self.assertEqual(record["median_ns"][method], median(ns))
 
     def test_all_protected_pairs_without_flow(self):
         scan = grid()

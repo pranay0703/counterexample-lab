@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from deferrals import problem, solve
+from deferrals import solve, validate
 
 
 def intersections(masks, budget):
@@ -19,17 +19,16 @@ def intersections(masks, budget):
 
 
 def protected(scan, weights=None):
-    rows, cols, _, prices, _ = problem(scan, weights, "conservative")
-    masks = [
-        sum(1 << j for j, status in enumerate(row) if status == "pass")
-        for row in scan["cells"]
-    ]
-    pairs = [
-        (x, y)
-        for x, mask in zip(rows, masks, strict=True)
-        for j, y in enumerate(cols)
-        if mask & (1 << j)
-    ]
+    rows, cols, cells, prices = validate(scan, weights)
+    masks = []
+    pairs = []
+    for x, row in zip(rows, cells, strict=True):
+        mask = 0
+        for j, status in enumerate(row):
+            if status == "pass":
+                mask |= 1 << j
+                pairs.append((x, cols[j]))
+        masks.append(mask)
     total = sum(prices.values())
     groups = intersections(masks, len(rows) * len(cols))
     plans = []
@@ -47,11 +46,20 @@ def protected(scan, weights=None):
     # maximal rectangle is uniquely determined by its shared column mask.
     best = {}
     for g in groups:
-        left = [x for x, m in zip(rows, masks, strict=True) if m & g == g]
-        right = [y for j, y in enumerate(cols) if g & (1 << j)]
-        retained = set(left + right)
-        withdrawn = [v for v in rows + cols if v not in retained]
-        cost = sum(prices[x] for x in withdrawn)
+        left, right, withdrawn = [], [], []
+        cost = total
+        for x, m in zip(rows, masks, strict=True):
+            if m & g == g:
+                left.append(x)
+                cost -= prices[x]
+            else:
+                withdrawn.append(x)
+        for j, y in enumerate(cols):
+            if g & (1 << j):
+                right.append(y)
+                cost -= prices[y]
+            else:
+                withdrawn.append(y)
         for x in left:
             for y in right:
                 if (x, y) not in best or cost < best[x, y][0]:

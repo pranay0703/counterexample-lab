@@ -7,27 +7,30 @@ import numpy as np
 import scipy
 from scipy.sparse import csr_array
 from scipy.sparse.csgraph import maximum_flow
-from trials import emit, trial
+
+from trials import emit, trial  # isort: skip
+from anchors import protected
+from deferrals import solve, validate
 from versions import grid
 from withdrawals import anchored, controls
-
-from anchors import protected
-from deferrals import problem, solve
 
 
 def nested(scan, prices):
     """For a laminar family each nonempty intersection is one of its members."""
-    rows, cols, _, _, _ = problem(scan, prices, "conservative")
+    rows, cols, _, _ = validate(scan, prices)
     valid = {
         x: frozenset(y for y, s in zip(cols, row, strict=True) if s == "pass")
         for x, row in zip(rows, scan["cells"], strict=True)
     }
     groups = set(valid.values()) - {frozenset()}
-    if any(a & b and not (a <= b or b <= a) for a, b in combinations(groups, 2)):
+    if any(
+        not a.isdisjoint(b) and not (a <= b or b <= a)
+        for a, b in combinations(groups, 2)
+    ):
         raise ValueError("row neighborhoods must be nested or disjoint")
     costs = {}
     for group in groups:
-        left = [x for x in rows if group <= valid[x]]
+        left = {x for x in rows if group <= valid[x]}
         cost = sum(prices[x] for x in rows if x not in left) + sum(
             prices[y] for y in cols if y not in group
         )

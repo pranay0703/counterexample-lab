@@ -6,7 +6,7 @@ from collections import deque
 from pathlib import Path
 
 
-def problem(scan, weights, mode):
+def validate(scan, weights):
     rows, cols, cells = scan["rows"], scan["columns"], scan["cells"]
     if (
         not all(isinstance(part, list) and part for part in [rows, cols, cells])
@@ -27,14 +27,23 @@ def problem(scan, weights, mode):
         or any(type(x) is not int or x < 0 for x in costs.values())
     ):
         raise ValueError("provide one nonnegative integer cost per snapshot ID")
+    try:
+        statuses = set().union(*cells)
+    except TypeError as exc:
+        raise ValueError("unrecognized result") from exc
+    if not statuses <= {"pass", "fail", "conflict", "unknown", "blocked"}:
+        raise ValueError("unrecognized result")
+    return rows, cols, cells, costs
+
+
+def problem(scan, weights, mode):
+    rows, cols, cells, costs = validate(scan, weights)
     if mode not in ("observed", "conservative"):
         raise ValueError("unknown policy")
     required = []
     missing = []
     for x, row in zip(rows, cells, strict=True):
         for y, status in zip(cols, row, strict=True):
-            if status not in ("pass", "fail", "conflict", "unknown", "blocked"):
-                raise ValueError("unrecognized result")
             if status not in ("pass", "fail"):
                 missing.append([x, y, status])
             if status == "fail" or (mode == "conservative" and status != "pass"):

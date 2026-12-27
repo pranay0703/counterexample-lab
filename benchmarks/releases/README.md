@@ -41,3 +41,6 @@ for the different measurement boundaries.
   dictionary against the 143 USGS messages. Compare [single installation
   and per-batch delivery](../../wirecaps/#what-if-the-receiver-installs-one-dictionary-for-the-entire-run)
   on zlib 1.2.12. Omit `--check` to regenerate on another version.
+* `python3 flow_batch.py` compares [all protected pairs in one batch](../../mergegrid/#protect-every-passing-pair-in-one-batch)
+  with a nested-set scan and two batched SciPy flow methods. The archive
+  used NumPy 2.5.2 and SciPy 1.18.1 with `PYTHONHASHSEED=0`.

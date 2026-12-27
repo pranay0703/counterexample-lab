@@ -11,9 +11,11 @@ SUITES = {
     "signals": (("run", "--check"),),
     "releases": (
         ("withdrawals", "--repeats", "6"),
+        ("flow_batch", "--rounds", "24"),
         ("pins", "--repeats", "2"),
         ("packets", "--repeats", "2"),
         ("budgets",),
+        ("provision",),
         ("preprocess", "--repeats", "2"),
     ),
 }
