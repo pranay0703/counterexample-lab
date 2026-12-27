@@ -205,7 +205,9 @@ def portfolio(spec):
     universe = (1 << count) - 1
     # Bit p represents plan p. A crash survives exactly when p contains
     # none of the barriers in its exclusion mask.
-    absent = [sum(1 << p for p in range(count) if not (p >> i) & 1) for i in range(n)]
+    # Repeating blocks of 2**i ones followed by 2**i zeros, low bits
+    # first. Divide the all-ones word by (2**block + 1) to form each mask.
+    absent = [universe // ((1 << (1 << i)) + 1) for i in range(n)]
     survivors = {0: universe}
     invalid = {}
     for crash in crashes(spec):
@@ -228,14 +230,17 @@ def portfolio(spec):
         for forbidden in bucket.values():
             blocked &= forbidden
         feasible &= ~blocked
+    # Shift safe plans without i to their supersets with i. Monotonicity
+    # makes the union of these images exactly the nonminimal safe plans.
+    basis = feasible
+    for i, without in enumerate(absent):
+        basis &= ~((feasible & without) << (1 << i))
     minimal = []
-    for p in range(count):
-        if not feasible >> p & 1:
-            continue
+    while basis:
+        bit = basis & -basis
+        basis ^= bit
+        p = bit.bit_length() - 1
         ids = [i for i in range(n) if p >> i & 1]
-        # Feasibility is monotone. Any safe proper subset implies a safe single removal.
-        if any(feasible >> (p ^ (1 << i)) & 1 for i in ids):
-            continue
         minimal.append((sum(barriers[i]["cost"] for i in ids), len(ids), ids))
     minimal.sort()
     return {

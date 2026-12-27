@@ -51,3 +51,11 @@ for that observation. A plan must survive every observation. Adding a flush
 only removes possible crashes, so all safe plans can be reconstructed as
 supersets of the returned alternatives. This check shares the crash model
 with the best-first solver but uses a separate search algorithm.
+
+Plan masks are constructed by dividing an all-ones bit vector into
+alternating blocks. Shifting the safe plans without a given barrier by
+its numeric weight identifies all the plans made redundant by that barrier.
+Only minimal survivors need conversion back to lists. The
+[LMDB experiment](../benchmarks/storage/) checks this against an explicit
+NumPy matrix on an observed rotation of root metadata pages. Crash ordering,
+visibility and flush choices remain model inputs.
