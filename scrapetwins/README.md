@@ -68,3 +68,29 @@ For measurements already collected, [the Lighthouse case study](lighthouse/) rec
 Difference successive scrapes, then adjacent bucket counts. In each interval, all buckets except possibly one fall wholly above or at/below the threshold. Suppose the uncertain bucket covers [a,b] and contains n requests, and t is the threshold. If h are slow, their permitted range is [t+1,b] and the other n−h lie in [a,t]. Increasing h by one raises the smallest feasible sum by t+1−a and the largest by b−t. Solve those two integer inequalities against the observed sum to find the extreme h values. Every intermediate sum is attainable because each request admits a consecutive interval of integers.
 
 The output provides two histograms per interval as `[duration, multiplicity]` records. Begin at each subinterval's minimum and distribute residual sum up to its capacity. The CLI rebuilds all counters from both witnesses. No request expansion is needed. Unrecorded resets, floating-point sums, sparse duration alphabets, and absent or overlapping scrapes do not satisfy this model.
+
+## What did the 99th percentile actually tell us?
+
+```sh
+python3 quantiles.py lighthouse/intercom-widget.json 50 90 95 99
+```
+
+For a nonempty transcript and an integer percentile p, take sorted position
+ceil(pN/100), counting from one. The cumulative bucket counts fix its bucket
+[a,b]. The [solver](quantiles.py) gives the sharp minimum and maximum for
+each rank. Ties stay in the sample. Each endpoint is attainable separately.
+
+Suppose the rank is the kth smallest in that bucket. In a window with n
+such observations, put all values in every bucket at their upper endpoints.
+The difference between that total and the measured sum is a downward budget
+D. To put one observation at or below b−d costs at least d from this budget.
+At most min(n, floor(D/d)) can reach that far for d positive. This many
+are achievable. Spend d on each selected sample, then distribute the
+remaining budget anywhere with spare room. Further reductions cannot
+break the inequality. Budgets are independent across windows, so add the
+capacities. Binary search for the largest d supporting k observations.
+The upper endpoint follows by reversing direction and counting from the
+top. This avoids expanding the millisecond domain or individual requests.
+
+The [recorded comparison](lighthouse/#recovering-percentiles) checks sixteen
+rank intervals against two controls and original browser durations.

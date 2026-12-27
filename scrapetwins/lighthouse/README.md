@@ -46,3 +46,31 @@ The optional benchmark requires the NumPy and SciPy versions above, including Sc
 ```sh
 nice -n 10 python3 lighthouse/compare.py --pairs 20
 ```
+
+## Recovering percentiles
+
+Four browser captures, four nearest-rank percentiles each. The
+[trial archive](percentiles-arm64.json) keeps all endpoints, recorded
+percentiles and samples. The raw durations were held out from the solvers.
+
+| Capture | Minimum p99 | Recorded p99 | Maximum p99 |
+|---|---:|---:|---:|
+| AMP | 1,001 ms | 1,261 ms | 2,643 ms |
+| CNN | 501 ms | 800 ms | 1,000 ms |
+| Intercom widget | 1,475 ms | 1,834 ms | 2,371 ms |
+| Video embed | 639 ms | 801 ms | 1,000 ms |
+
+Across all sixteen p50, p90, p95 and p99 queries, the [bucket capacity
+search](../quantiles.py) took 0.130 ms per batch. A NumPy grid computing
+every distance in each relevant bucket took 0.250 ms. Repeated threshold
+inversion using the earlier slow-count bounds and memoized cutoffs took
+1.394 ms. All three parse each transcript once and check sums. The grid
+shares the capacity argument. The threshold control uses the original
+count inequalities. Small exhaustive tests use neither argument.
+
+Run `python3 percentiles.py --check` here with NumPy for offline replay.
+Omit `--check` to repeat 24 rounds in all six orders after one warmup,
+excluding imports, file loading and comparisons. To regenerate the held-out
+readings, supply `--source DIR` with the four pinned gzip inputs described
+above, named `amp.gz`, `cnn.gz`, `intercom-widget.gz` and `video-embed.gz`.
+The [driver](percentiles.py) checks both source digests and aggregates.
