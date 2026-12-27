@@ -49,7 +49,11 @@ def compare(engine, folder, batch, rounds, *, shared=False):
                 for paths in commands
             ]
             elapsed = perf_counter_ns() - start
-            reports = json.loads(raw[0]) if shared else list(map(json.loads, raw))
+            reports = (
+                json.loads(raw[0])
+                if shared and len(files) > 1
+                else list(map(json.loads, raw))
+            )
             if mode == "marginals" and any(r.get("method") != "split" for r in reports):
                 raise ValueError("unexpected fallback")
             values = [(r["schedules"], r["dropped_orders"]) for r in reports]

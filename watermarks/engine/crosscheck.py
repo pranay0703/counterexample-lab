@@ -131,6 +131,38 @@ def check(spec, result, losses):
             )
 
 
+def check_batch(engine, folder):
+    split = HERE / "stress.json"
+    fallback = HERE.parent / "delayed.json"
+    for mode in ("--losses", "--marginals"):
+        singles = [
+            json.loads(subprocess.check_output([engine, mode, path], timeout=10))
+            for path in (split, fallback)
+        ]
+        if mode == "--marginals":
+            require(singles[0].get("method") == "split", "missing split path")
+            require("method" not in singles[1], "idle producer needs cursor search")
+        result = json.loads(
+            subprocess.check_output([engine, mode, split, fallback], timeout=10)
+        )
+        require(result == singles, "mixed batch differs from individual reports")
+
+        full = json.loads(
+            subprocess.check_output([engine, mode, *([fallback] * 256)], timeout=10)
+        )
+        require(full == [singles[1]] * 256, "full batch changed the result")
+        bad = folder / "invalid.json"
+        bad.write_text("{")
+        for paths in ([split, bad], [fallback] * 257, []):
+            failed = subprocess.run(
+                [engine, mode, *paths], capture_output=True, timeout=10
+            )
+            require(
+                failed.returncode != 0 and not failed.stdout and failed.stderr,
+                "invalid batch must fail without partial output",
+            )
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("binary", type=Path)
@@ -142,6 +174,7 @@ def main():
     ]
     specs.extend(scenario(rng) for _ in range(128))
     with TemporaryDirectory() as path:
+        check_batch(args.binary.resolve(), Path(path))
         source = Path(path) / "case.json"
         for i, spec in enumerate(specs):
             source.write_text(json.dumps(spec))
