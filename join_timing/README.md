@@ -48,3 +48,23 @@ last arrival must be within the maximum delay. Applying the latter to all
 replies would discard valid explanations. The final per-vector replay
 remains authoritative. [Compare the exhaustive and pruned runs](../benchmarks/timing/)
 on 945 recorded browser requests grouped into modeled joins.
+
+## A closed form when each clock belongs to one reply
+
+For exactly two replies, independent integer arrival-to-wake intervals
+and the timer prices used in the [sensitivity study](../benchmarks/timing/),
+`adjacent.timer_cost(a, b, latest)` returns the feasible population and
+minimum price. It does not emit a decoder. Times count backward from
+wake, so the smaller one must be at most `latest`. Count the feasible
+rectangle by removing the single corner where both exceed that bound.
+
+Within any two timer buckets, the surviving integer grid stays connected.
+From each point one can decrease either coordinate toward the lower-left
+corner without leaving the grid. Thus a change in the last-reply answer
+always has an adjacent pair witnessing it. Along one axis it can occur
+only immediately before or after a feasible tie. All those necessary
+crossings form an interval of integer steps. An empty interval needs no
+timer. A single odd-to-even step is visible to a width-two timer. Any
+other nonempty interval requires a width-one timer. Add the two prices
+because a change on one axis cannot be distinguished by the other timer.
+Use the full solver for coupled clocks, other probe widths or witnesses.
