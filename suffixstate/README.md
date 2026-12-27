@@ -39,3 +39,24 @@ Then traverse the reachable product of old and new states. If one old snapshot c
 Each of `old` and `new` needs an `initial` state and a total `steps` map from states to event-to-state maps. `new.read` maps every new state to an observable string. Use nonempty labels of up to 128 characters, at most 64 states per model and 16 distinct events. The old state must be fully exposed by the snapshot. Encode ignored events explicitly as self-loops. All event words are considered legal. Unbounded payloads, wall-clock reads, partial transitions and external effects are outside the model.
 
 [Event sourcing](https://learn.microsoft.com/en-gb/azure/architecture/patterns/event-sourcing) motivates the replay problem. The compiler applies classical finite-state partition refinement and breadth-first search to a specific question about retaining a fixed old state, with a minimum tag budget and replayable counterexample. The underlying algorithms are established.
+
+## Verify a saved upgrade
+
+```sh
+python3 suffixstate.py demo > upgrade.json
+python3 suffixstate.py demo --verify upgrade.json
+```
+
+The checker traverses the submitted table together with the requested new
+projection. Every reachable pair must agree on its read and preserve the
+legacy snapshot on every event. If reads diverge, the checker reports a
+shortest failing history. Checking a finite graph covers arbitrarily long
+event words, including cycles.
+
+A second pass starts at pairs of states with unequal reads and walks
+**backward** to find shortest separating suffix lengths. Two tags at the
+same snapshot must have a finite separating distance. This supplies a
+lower bound on the number of tags without invoking the compiler's
+partition refinement. The checker also verifies shortest back pointers,
+collision histories and the submitted suffix. The largest permitted
+models can have up to 262,144 table/state pairs.

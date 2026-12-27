@@ -4,7 +4,7 @@ from copy import deepcopy
 from itertools import product
 from random import Random
 
-from suffixstate import DEMO, compile_upgrade
+from suffixstate import DEMO, compile_upgrade, verify
 
 
 class UpgradeTests(unittest.TestCase):
@@ -51,6 +51,7 @@ class UpgradeTests(unittest.TestCase):
         spec = {"old": cycle(63), "new": cycle(64)}
         spec["new"]["read"] = {str(i): str(i) for i in range(64)}
         plan = compile_upgrade(spec)
+        self.assertEqual(verify(spec, plan)["minimum_tags"], 64)
         self.assertEqual(len(plan["rows"]), 63 * 64)
         self.assertEqual(plan["tag_count"], 64)
         self.assertEqual(plan["collision"]["histories"], [[], ["tick"] * 63])
@@ -81,6 +82,7 @@ class UpgradeTests(unittest.TestCase):
             spec = {"old": machine(), "new": machine()}
             spec["new"]["read"] = {s: rng.choice(["up", "down"]) for s in states}
             plan = compile_upgrade(spec)
+            self.assertEqual(verify(spec, plan)["minimum_tags"], plan["tag_count"])
             rows = {tuple(r["at"]): r for r in plan["rows"]}
             for word in product(events, repeat=6):
                 pos, x, y = plan["initial"], "a", "a"
@@ -92,3 +94,36 @@ class UpgradeTests(unittest.TestCase):
                         (pos[0], rows[tuple(pos)]["read"]), (x, spec["new"]["read"][y])
                     )
                     self.assertLess(pos[1], plan["tag_count"])
+
+    def test_altered_table_delayed_divergence(self):
+        plan = compile_upgrade(DEMO)
+        plan["rows"][0]["steps"]["flag"] = ["open", 0]
+        with self.assertRaisesRegex(ValueError, "flag.*ship"):
+            verify(DEMO, plan)
+
+    def test_future_equivalence_is_not_equality_of_states(self):
+        spec = deepcopy(DEMO)
+        spec["new"]["read"]["audit"] = "done"
+        plan = compile_upgrade(spec)
+        self.assertGreater(verify(spec, plan)["reachable_pairs"], len(plan["rows"]))
+        redundant = compile_upgrade(DEMO)
+        for row in redundant["rows"]:
+            if row["read"] == "review":
+                row["read"] = "done"
+        with self.assertRaisesRegex(ValueError, "indistinguishable"):
+            verify(spec, redundant)
+
+    def test_certificate_tampering(self):
+        for mutate in [
+            lambda p: p.update(tag_count=3, tag_bits=2),
+            lambda p: p["initial"].__setitem__(1, False),
+            lambda p: p["rows"][1].update(via=None),
+            lambda p: p["rows"][1]["steps"].pop("flag"),
+            lambda p: p["collision"]["suffix"].append("ship"),
+            lambda p: p["collision"]["histories"][1].append("flag"),
+            lambda p: p["rows"].append(p["rows"][0]),
+        ]:
+            plan = compile_upgrade(DEMO)
+            mutate(plan)
+            with self.assertRaises(ValueError):
+                verify(DEMO, plan)

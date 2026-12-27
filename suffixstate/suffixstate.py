@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 from collections import deque
+from itertools import combinations
 from pathlib import Path
 
 DEMO = {
@@ -182,9 +183,174 @@ def compile_upgrade(spec):
     }
 
 
+def separation_depths(new, events):
+    """Shortest suffix lengths by reverse reachability from unequal reads."""
+    steps, read = new["steps"], new["read"]
+    previous = {}
+    distances = {}
+    for x in steps:
+        for y in steps:
+            if read[x] != read[y]:
+                distances[x, y] = 0
+            else:
+                for event in events:
+                    target = steps[x][event], steps[y][event]
+                    previous.setdefault(target, []).append((x, y))
+    pending = deque(distances)
+    while pending:
+        pair = pending.popleft()
+        for source in previous.get(pair, ()):
+            if source not in distances:
+                distances[source] = distances[pair] + 1
+                pending.append(source)
+    return distances
+
+
+def verify(spec, plan):
+    """Check a saved table for every finite history, including shortest explanations."""
+    events = validate(spec)
+    old, new = spec["old"], spec["new"]
+    count = plan["tag_count"]
+    if (
+        type(count) is not int
+        or not 1 <= count <= len(new["steps"])
+        or type(plan["tag_bits"]) is not int
+        or plan["tag_bits"] != (count - 1).bit_length()
+    ):
+        raise ValueError("invalid tag budget")
+
+    def key(pair):
+        if not (
+            isinstance(pair, list)
+            and len(pair) == 2
+            and pair[0] in old["steps"]
+            and type(pair[1]) is int
+            and 0 <= pair[1] < count
+        ):
+            raise ValueError("invalid snapshot or tag")
+        return tuple(pair)
+
+    initial = key(plan["initial"])
+    rows = {}
+    for row in plan["rows"]:
+        at = key(row["at"])
+        if (
+            at in rows
+            or not isinstance(row["steps"], dict)
+            or set(row["steps"]) != set(events)
+        ):
+            raise ValueError("duplicate row or incomplete transition table")
+        rows[at] = row
+    if initial not in rows or initial[0] != old["initial"]:
+        raise ValueError("invalid initial location")
+    for row in rows.values():
+        if any(key(dest) not in rows for dest in row["steps"].values()):
+            raise ValueError("missing destination")
+
+    # Traverse the submitted table and the actual new projection in lockstep.
+    # A pair is visited once even if infinitely many histories reach it.
+    start = (initial, new["initial"])
+
+    def advance(pair, event):
+        at, state = pair
+        return tuple(rows[at]["steps"][event]), new["steps"][state][event]
+
+    histories, depth, representative = {}, {}, {}
+    for pair, prev, event, length in reachable(start, advance, events):
+        at, state = pair
+        histories[pair] = None if prev is None else (prev, event)
+        if (prev and old["steps"][prev[0][0]][event] != at[0]) or rows[at][
+            "read"
+        ] != new["read"][state]:
+            raise ValueError(f"projection differs after {word_for(histories, pair)!r}")
+        for e in events:
+            if rows[at]["steps"][e][0] != old["steps"][at[0]][e]:
+                raise ValueError(
+                    f"wrong snapshot after {word_for(histories, pair) + [e]!r}"
+                )
+        depth.setdefault(at, length)
+        representative.setdefault(at, state)
+    if depth.keys() != rows.keys():
+        raise ValueError("unreachable rows")
+
+    earlier = set()
+    for at, row in rows.items():
+        via = row["via"]
+        if at == initial:
+            if via is not None:
+                raise ValueError("initial row needs a null via")
+        else:
+            if not isinstance(via, dict):
+                raise ValueError("missing path")
+            parent = key(via["from"])
+            if (
+                parent not in earlier
+                or rows[parent]["steps"].get(via["event"]) != row["at"]
+                or depth[parent] + 1 != depth[at]
+            ):
+                raise ValueError("invalid shortest path")
+        earlier.add(at)
+
+    distances = separation_depths(new, events)
+    buckets = {}
+    for at in rows:
+        buckets.setdefault(at[0], []).append(at)
+    best = None
+    for group in buckets.values():
+        for a, b in combinations(group, 2):
+            if (representative[a], representative[b]) not in distances:
+                raise ValueError("two tags have indistinguishable futures")
+            total = depth[a] + depth[b]
+            if best is None or total < best:
+                best = total
+    lower = max(map(len, buckets.values()))
+    if lower != count:
+        raise ValueError("unused tag capacity")
+
+    def follow(model, word, state=None):
+        if not isinstance(word, list):
+            raise ValueError("expected event array")
+        if state is None:
+            state = model["initial"]
+        for e in word:
+            state = model["steps"][state][e]
+        return state
+
+    witness = plan["collision"]
+    if best is None:
+        if witness is not None:
+            raise ValueError("spurious collision")
+    else:
+        left, right = witness["histories"]
+        pair = follow(new, left), follow(new, right)
+        suffix = witness["suffix"]
+        if (
+            not follow(old, left) == follow(old, right) == witness["old_state"]
+            or len(left) + len(right) != best
+            or distances.get(pair) != len(suffix)
+            or [new["read"][s] for s in pair] != witness["prefix_reads"]
+            or [new["read"][follow(new, suffix, s)] for s in pair]
+            != witness["final_reads"]
+            or witness["final_reads"][0] == witness["final_reads"][1]
+        ):
+            raise ValueError("invalid or nonminimal collision")
+    return {
+        "status": "verified",
+        "reachable_pairs": len(histories),
+        "minimum_tags": lower,
+        "minimum_history_sum": best,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("spec", help="JSON file, '-' for stdin, or 'demo'")
+    parser.add_argument(
+        "--verify",
+        type=Path,
+        metavar="PLAN",
+        help="check a compiled table against the source models",
+    )
     args = parser.parse_args()
     try:
         if args.spec == "demo":
@@ -196,7 +362,11 @@ def main():
                 else Path(args.spec).read_text(encoding="utf-8")
             )
             spec = json.loads(text)
-        print(json.dumps(compile_upgrade(spec), indent=2))
+        if args.verify:
+            result = verify(spec, json.loads(args.verify.read_text(encoding="utf-8")))
+        else:
+            result = compile_upgrade(spec)
+        print(json.dumps(result, indent=2))
     except (ValueError, KeyError, TypeError, OSError) as exc:
         parser.error(f"invalid projection spec: {exc}")
 
