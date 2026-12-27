@@ -23,3 +23,46 @@ Create a small reproduction using [the recipe](fixture/recipe.json) as a startin
 Search subsets of edits by increasing size, then all permutations of each subset. If all outputs match the first permutation, they match each other. Otherwise that first permutation and a differing one are a witness. A single edit has no distinct ordering. Three edits require at most 86 serial build calls including the two clean controls. Replay compares a SHA-256 digest of the source names and bytes, replacement edits, command tokens and artifact path before starting any builds. Capture a fresh witness for older reports without `inputs_sha256`. Moving the fixture or reformatting the recipe preserves the digest. Replay reruns the selected orders and compares their outputs. It cannot authenticate an untrusted report, freeze the interpreter or environment, or recheck minimality.
 
 This tests order dependence only. Identically stale results in every order can escape detection. [mkcheck](https://github.com/nandor/mkcheck) and [incremental dependency analysis](https://arxiv.org/abs/2404.13295) address build dependency errors. Buildbraid isolates a small pair of conflicting edit histories without inspecting the dependency graph.
+
+## Branching from independent starts
+
+For **self-contained, relocatable** build trees, add `--reuse-start`.
+The runner builds two independent cold starts, checks the initial artifacts
+agree and clones each start into a new directory for every order. Only
+ordinary files and directories are supported. This preserves separate
+replicas while avoiding the cost of a full baseline for every order.
+The default fresh path remains necessary for absolute paths, path-sensitive
+caches, hard link identity, external state or generated symlinks.
+Use `--replay` to check the resulting witness with fresh builds.
+
+### Real C++ changes under GNU Make
+
+[One historical change](https://github.com/pranay0703/counterexample-lab/commit/3043aa6be4013a99df2ca99fe35ebd69384565e8)
+expanded observations and added prefix counts across a header and a source
+file. The [experiment](../benchmarks/releases/preprocess.py) checks both
+orders of the exact file replacements from its parent. It uses a modeled
+Makefile for deterministic preprocessing (`c++ -E -P`, then `gzip -n -1`).
+One rule omits the header dependency. The control includes both files.
+GNU Make 3.81 can miss rapid updates with equal timestamps, so a byte
+comparison passes every changed file to Make via `-W`.
+
+With the missing dependency, editing the source first leaves a stale
+preprocessed artifact. Editing the header first agrees with the fresh
+build. Restoring the prerequisite removes this disagreement. The workload
+isolates preprocessing and a deliberate dependency omission. It establishes
+no historical defect in GNU Make or the original project.
+
+| Paired median per search | Fresh | Reuse | Build invocations |
+|---|---:|---:|---|
+| Missing dependency | 1.527 s | 1.177 s | 14 → 12 |
+| Both prerequisites | 1.576 s | 1.319 s | 12 → 10 |
+
+[Six alternating trials](../benchmarks/releases/preprocess-arm64.json)
+follow a discarded warmup for each mode. Both include temporary directories,
+source checks, subprocesses and duplicate runs. All output fields must
+agree. Only the missing prerequisite case needs clean-build controls.
+This compares two modes of this tool on the same external build.
+
+Use a full clone with the two historical commits, GNU Make, a C++17
+compiler, gzip, cmp, cp, rm and a POSIX shell. Run
+`python3 benchmarks/releases/preprocess.py` from the repository root.

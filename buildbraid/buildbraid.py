@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 from itertools import combinations, permutations
@@ -95,23 +96,40 @@ class Experiment:
             raise ValueError("build changed declared input bytes")
         return self.read(root / self.artifact)
 
+    def _seed(self, root, expected):
+        for name, data in expected.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        return self.build(root, expected)
+
+    def _apply(self, root, order):
+        expected = self.original.copy()
+        for name in order:
+            expected[name] = self.edits[name]
+            (root / name).write_bytes(expected[name])
+            artifact = self.build(root, expected)
+        return artifact
+
     def run(self, order, clean):
         expected = self.original.copy()
         with TemporaryDirectory() as folder:
             root = Path(folder)
             if clean:
                 expected.update((name, self.edits[name]) for name in order)
-            for name, data in expected.items():
-                path = root / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data)
-            artifact = self.build(root, expected)
-            if not clean:
-                for name in order:
-                    expected[name] = self.edits[name]
-                    (root / name).write_bytes(expected[name])
-                    artifact = self.build(root, expected)
-            return artifact
+            initial = self._seed(root, expected)
+            return initial if clean or not order else self._apply(root, order)
+
+    def _branch(self, order, starts):
+        outputs = []
+        for seed in starts:
+            with TemporaryDirectory() as directory:
+                branch = Path(directory) / "branch"
+                shutil.copytree(seed, branch, symlinks=True)
+                outputs.append(self._apply(branch, order))
+        if outputs[0] != outputs[1]:
+            raise ValueError("unstable repeated build, no conclusion")
+        return outputs[0]
 
     def stable(self, order, clean=False):
         first = self.run(order, clean)
@@ -179,14 +197,31 @@ class Experiment:
             "first_different_byte": first_difference,
         }
 
-    def search(self):
+    def search(self, *, reuse_start=False):
+        if not reuse_start:
+            return self._search(self.stable)
+        # Opt in only if the build tree is self-contained and relocatable.
+        # Keep two independent cold builds, so unstable outputs remain observable.
+        with TemporaryDirectory() as directory:
+            starts = [Path(directory) / name for name in ("first", "second")]
+            initial = []
+            for root in starts:
+                initial.append(self._seed(root, self.original))
+                for path in root.rglob("*"):
+                    if path.is_symlink() or not (path.is_dir() or path.is_file()):
+                        raise ValueError("shared starts require ordinary files")
+            if initial[0] != initial[1]:
+                raise ValueError("unstable baseline, no conclusion")
+            return self._search(lambda order: self._branch(order, starts))
+
+    def _search(self, run):
         for length in range(2, len(self.edits) + 1):
             for subset in combinations(sorted(self.edits), length):
-                baseline = self.stable(subset)
+                baseline = run(subset)
                 for other in permutations(subset):
                     if other == subset:
                         continue
-                    output = self.stable(other)
+                    output = run(other)
                     if output != baseline:
                         return self.witness(subset, baseline, other, output)
         return {"status": "no_order_divergence"}
@@ -195,7 +230,13 @@ class Experiment:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recipe", help="trusted JSON recipe or demo")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--reuse-start",
+        action="store_true",
+        help="clone two independently built, relocatable baseline trees",
+    )
+    mode.add_argument(
         "--replay", type=Path, help="rerun a saved order pair and compare results"
     )
     args = parser.parse_args()
@@ -210,7 +251,7 @@ def main():
             recorded = json.loads(args.replay.read_text())
             actual = experiment.replay(recorded)
         else:
-            actual = experiment.search()
+            actual = experiment.search(reuse_start=args.reuse_start)
         print(json.dumps({**actual, "builds": experiment.builds}, indent=2))
     except (
         OSError,

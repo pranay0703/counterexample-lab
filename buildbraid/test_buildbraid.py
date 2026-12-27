@@ -93,3 +93,32 @@ class BuildTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 exp.replay(report)
         self.assertEqual(exp.builds, 0)
+
+    def test_reusable_starts(self):
+        shared = Experiment(self.recipe)
+        witness = shared.search(reuse_start=True)
+        self.assertEqual(shared.builds, 12)
+        self.assertEqual(Experiment(self.recipe).search(), witness)
+        self.assertTrue(Experiment(self.recipe).replay(witness)["reproduced"])
+        script = self.root / "render.py"
+        script.write_text(
+            script.read_text().replace("if not cache.exists()", "if True")
+        )
+        corrected = Experiment(self.recipe)
+        self.assertEqual(
+            corrected.search(reuse_start=True)["status"], "no_order_divergence"
+        )
+        self.assertEqual(corrected.builds, 10)
+
+    def test_nonrelocatable_start(self):
+        script = self.root / "render.py"
+        script.write_text(
+            'from pathlib import Path\nPath("item.html").write_text(str(Path.cwd()))'
+        )
+        with self.assertRaisesRegex(ValueError, "unstable baseline"):
+            Experiment(self.recipe).search(reuse_start=True)
+        script.write_text(
+            'from pathlib import Path\nPath("item.html").write_text("ok")\nPath("other").symlink_to("item.html")'
+        )
+        with self.assertRaisesRegex(ValueError, "ordinary files"):
+            Experiment(self.recipe).search(reuse_start=True)

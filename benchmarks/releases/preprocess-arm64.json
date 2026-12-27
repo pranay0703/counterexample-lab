@@ -1,0 +1,79 @@
+{
+  "python": "3.14.5",
+  "machine": "arm64",
+  "system": "Darwin",
+  "before": "47f684dcf33bb57fc69204c0b0e8e4f3e7a33e97",
+  "after": "3043aa6be4013a99df2ca99fe35ebd69384565e8",
+  "tools": {
+    "c++": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+    "make": "GNU Make 3.81",
+    "gzip": "Apple gzip 487.60.2"
+  },
+  "comparison": {
+    "omitted": {
+      "status": "divergence",
+      "builds": {
+        "fresh": 14,
+        "shared": 12
+      },
+      "clean_agreement": [
+        false,
+        true
+      ],
+      "different_byte": 355178,
+      "ns": {
+        "fresh": [
+          2356847833,
+          1453330708,
+          1396150959,
+          1482550167,
+          1572191958,
+          1625151208
+        ],
+        "shared": [
+          1206323500,
+          1164619416,
+          1152728416,
+          1254491083,
+          1157516917,
+          1189461792
+        ]
+      },
+      "median_ns": {
+        "fresh": 1527371062.5,
+        "shared": 1177040604.0
+      }
+    },
+    "complete": {
+      "status": "no_order_divergence",
+      "builds": {
+        "fresh": 12,
+        "shared": 10
+      },
+      "clean_agreement": [],
+      "different_byte": null,
+      "ns": {
+        "fresh": [
+          1570642583,
+          1573947334,
+          1600347083,
+          1579029084,
+          1569911500,
+          1622942041
+        ],
+        "shared": [
+          1320822916,
+          1318290750,
+          1315731250,
+          1321499042,
+          1319149667,
+          1316083125
+        ]
+      },
+      "median_ns": {
+        "fresh": 1576488209.0,
+        "shared": 1318720208.5
+      }
+    }
+  }
+}
