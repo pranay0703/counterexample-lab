@@ -1,0 +1,9 @@
+{
+  "ticks": 7,
+  "period": 3,
+  "root": "render",
+  "calls": {"render": ["layout"], "layout": ["wrap"], "wrap": []},
+  "entries": {"render": 1, "layout": 1, "wrap": 1},
+  "samples": [["render"], ["render", "layout"], ["render"]],
+  "available": [1, 2, 4, 5]
+}
