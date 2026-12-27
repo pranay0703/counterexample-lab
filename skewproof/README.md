@@ -31,3 +31,21 @@ The `guarantees` table considers only delay pairs that complete all jobs for eve
 | 2, 3 | 10 | 6 |
 
 In the demo, allowing one extra tick reduces worst-case attempts by two. The solver keeps one lexicographically first delay pair per distinct guarantee, then drops every row for which another row improves either ceiling without worsening the other. An empty table means no candidate completes every skew. The original `best_worst_case` still ranks whole traces lexicographically. Its attempt count refers to that trace, and can fall below the all-starts ceiling.
+
+## When jobs do not all exist at the start
+
+Run `python3 arrivals.py case.json` for two known queues. The following
+example releases the second job of stream A at tick 2.
+
+```json
+{"arrivals":[[0,2],[0,0,8]],"retry":[1,2,4],"window":4,"capacity":2,"deadline":25,"skew":1,"max_delay":3}
+```
+
+A stream's startup shift applies to each release in that stream. Even a
+queued job must wait one tick after the previous success. A failure after
+the last retry blocks the rest of that queue. Finish at the deadline counts.
+The audit returns the worst (unserved count, finish tick, attempts) for
+every offset pair, one adversarial start per pair and the minimax choice.
+Unserved runs use deadline plus one as the finish tick. The [recorded
+request comparison](../benchmarks/timing/) checks this two-cursor simulation
+against a separate priority queue on every offset combination.
