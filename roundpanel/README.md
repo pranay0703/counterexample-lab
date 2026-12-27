@@ -1,0 +1,23 @@
+# Roundpanel
+
+You have a log of vectors and their sums. The implementation that produced it is gone. Could one fixed addition tree have produced **all** of them?
+
+Run `python3 roundpanel.py demo`, or save this panel as `panel.json` and run `python3 roundpanel.py panel.json`.
+
+```json
+[{"x":[1e16,-1e16,1,1,1],"sum":3},{"x":[1,2,3,4,5],"sum":15}]
+```
+
+Six of the 14 possible parenthesizations fit. If you recover the machine, give it `[2**54, 0, 0, -2**54, 1]`. A result of zero leaves trees 5, 6 and 8. One leaves 9, 11 and 13. Any other result falsifies the model. Tree leaves are zero-based input indices. Each pair means add its two children. Partition keys are Python hexadecimal floats, preserving the sign of zero.
+
+## What is proved
+
+* Every ordered full binary tree has one root split. Enumerating both subintervals recursively covers each tree once. Each observation yields a bit mask of matching trees.
+* If the intersection is empty, scan row subsets by increasing size. The first empty intersection has minimum cardinality. Each drop witness fits all other rows **in that core**. Row indices start at zero.
+* Otherwise, for multiple survivors, try all placements of a cancelling pair ±2⁵⁴ and one unit among positive zeros. Minimize the largest output partition, keeping the first strict improvement. A null probe means no split within this family.
+
+Use 1–16 records of equal width 2–8. JSON numbers are converted to finite binary64 before evaluation. Write `-0.0` to preserve negative zero. Assume ordinary Python float addition, fixed leaf order and no widened accumulators. A changing kernel, reordering or lossy logs may invalidate these assumptions. Worst case is 429 trees, 65,535 row subsets and 336 probes.
+
+[FPRev](https://arxiv.org/abs/2411.00442) actively queries an implementation to recover accumulation order. This experiment starts with passive observations and can explain when they contradict one another. The suggested follow-up is optional.
+
+Run `python3 -m unittest` here for a three-way contradiction whose pairs all fit.
