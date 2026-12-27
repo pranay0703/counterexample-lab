@@ -66,3 +66,53 @@ class RollingTests(unittest.TestCase):
             self.spec["observe"] = query
             with self.assertRaises(ValueError):
                 search(self.spec)
+
+
+class RoutingPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.spec = json.loads(DEMO.read_text())
+
+    def test_both_directions_must_be_blocked(self):
+        from rollword import handoffs
+
+        plan = handoffs(self.spec)
+        self.assertEqual(plan["runs"], 28)
+        self.assertEqual(plan["single_bans"], [])
+        self.assertEqual(plan["failing_prefixes"], 6)
+        self.assertEqual(len(plan["evidence"]), 2)
+        for witness in plan["evidence"]:
+            self.assertEqual(replay(self.spec, witness)["status"], "reproduced")
+
+    def test_asymmetric_stale_observation(self):
+        from rollword import handoffs
+
+        self.spec["operations"]["credit"]["new"] = [
+            "UPDATE wallet SET shadow=shadow+1,legacy=legacy+1",
+            "INSERT INTO receipts VALUES(1)",
+        ]
+        self.spec["observe"] = "SELECT shadow=0 OR shadow=:step AS ok FROM wallet"
+        plan = handoffs(self.spec, depth=2)
+        self.assertEqual(len(plan["single_bans"]), 0)
+        # Check an explicit direction through a separate route log.
+        self.spec["schema"] += " CREATE TABLE log(c TEXT);"
+        for mode, sql in self.spec["operations"]["credit"].items():
+            sql.append(f"INSERT INTO log VALUES('{mode}')")
+        self.spec["observe"] = (
+            "SELECT NOT EXISTS (SELECT 1 FROM log a JOIN log b ON a.rowid+1=b.rowid WHERE a.c='old' AND b.c='new') AS ok"
+        )
+        result = handoffs(self.spec)
+        self.assertEqual(result["single_bans"], [["credit", "old", "credit", "new"]])
+        self.assertEqual(len(result["evidence"]), 1)
+        self.assertEqual(
+            replay(self.spec, result["evidence"][0])["status"], "reproduced"
+        )
+
+    def test_incomplete_never_certifies_a_policy(self):
+        from rollword import handoffs
+
+        for limit in [1, 3, 27]:
+            report = handoffs(self.spec, budget=limit)
+            self.assertEqual(report["status"], "incomplete")
+            self.assertNotIn("single_bans", report)
+        self.spec["observe"] = "SELECT 0 AS ok"
+        self.assertEqual(handoffs(self.spec)["eligible_words"], 0)

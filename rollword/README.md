@@ -36,3 +36,19 @@ With k operations and length d, at most (2k)^d fresh runs are needed at that len
 This models sequential committed operations on one shared schema. Concurrent transactions, changing schemas, crashes and nondeterministic SQL are outside the guarantee. The database starts in memory, but trusted SQL can still access files.
 
 [Service Weaver's stateful differential testing](https://www.vldb.org/pvldb/vol18/p2018-zhu.pdf) and [CockroachDB's mixed-version framework](https://github.com/cockroachdb/cockroach/blob/master/pkg/cmd/roachtest/roachtestutil/mixedversion/README.md) address related rollout risks. This small experiment isolates a specific counterexample class with matched controls, bounded shortest-word search and three replayable traces.
+
+## Can one routing rule prevent every observed loss?
+
+Run `python3 rollword.py handoffs demo.json --depth 4`. The two-credit
+failure suggests forbidding a transition from old to new. The reverse route
+fails too. Across 28 runs there are six distinct first-failing prefixes.
+Just two replayable traces suffice to disprove every single handoff ban.
+
+A ban is a tuple of previous operation, previous client, next operation and
+next client. For each failing prefix, collect its adjacent client changes.
+A single ban blocks every such prefix exactly when it occurs in the
+intersection of these sets. The report retains a witness whenever the
+intersection shrinks. Extract any entry in `evidence` and use `replay` to
+check it. A zero failure count means no ban is needed within the bound.
+An incomplete search withholds the policy. This assumes a forbidden route
+is excluded, with no retry or fallback to another client.

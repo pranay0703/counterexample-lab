@@ -133,14 +133,82 @@ def replay(spec, witness):
     return {"status": "reproduced", "word": word, "route": route}
 
 
+def handoffs(spec, depth=4, budget=MAX_RUNS):
+    """Which single directed, operation-specific handoff bans stop every failure?"""
+    validate(spec)
+    if not 2 <= depth <= 8 or not 1 <= budget <= MAX_RUNS:
+        raise ValueError(f"depth must be 2–8 and budget 1–{MAX_RUNS}")
+    runs = failures = eligible = 0
+    candidates = None
+    evidence = []
+    for size in range(2, depth + 1):
+        for word in product(sorted(spec["operations"]), repeat=size):
+            controls = {}
+            for client in CLIENTS:
+                if runs == budget:
+                    return {
+                        "status": "incomplete",
+                        "completed_depth": size - 1,
+                        "runs": runs,
+                    }
+                controls[client] = run(spec, word, [client] * size)
+                runs += 1
+                if not passed(controls[client]):
+                    break
+            else:
+                eligible += 1
+                for route in product(CLIENTS, repeat=size):
+                    if len(set(route)) == 1:
+                        continue
+                    if runs == budget:
+                        return {
+                            "status": "incomplete",
+                            "completed_depth": size - 1,
+                            "runs": runs,
+                        }
+                    mixed = run(spec, word, route)
+                    runs += 1
+                    if passed(mixed) or len(mixed) < size:
+                        # A failing proper prefix was counted in a previous layer.
+                        continue
+                    failures += 1
+                    switches = {
+                        (word[i - 1], route[i - 1], word[i], route[i])
+                        for i in range(1, size)
+                        if route[i - 1] != route[i]
+                    }
+                    remaining = (
+                        switches if candidates is None else candidates & switches
+                    )
+                    if remaining != candidates:
+                        evidence.append(
+                            {
+                                "word": list(word),
+                                "route": list(route),
+                                "traces": controls | {"mixed": mixed},
+                            }
+                        )
+                    candidates = remaining
+    return {
+        "status": "complete",
+        "depth": depth,
+        "runs": runs,
+        "eligible_words": eligible,
+        "failing_prefixes": failures,
+        "single_bans": [list(edge) for edge in sorted(candidates or ())],
+        "evidence": evidence,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("demo")
-    p = sub.add_parser("search")
-    p.add_argument("scenario", type=Path)
-    p.add_argument("--depth", type=int, default=4)
-    p.add_argument("--budget", type=int, default=MAX_RUNS)
+    for name in ("search", "handoffs"):
+        p = sub.add_parser(name)
+        p.add_argument("scenario", type=Path)
+        p.add_argument("--depth", type=int, default=4)
+        p.add_argument("--budget", type=int, default=MAX_RUNS)
     p = sub.add_parser("replay")
     p.add_argument("scenario", type=Path)
     p.add_argument("witness", type=Path)
@@ -149,6 +217,8 @@ def main():
         spec = json.loads(getattr(args, "scenario", DEMO).read_text(encoding="utf-8"))
         if args.action == "replay":
             result = replay(spec, json.loads(args.witness.read_text(encoding="utf-8")))
+        elif args.action == "handoffs":
+            result = handoffs(spec, args.depth, args.budget)
         elif args.action == "demo":
             result = search(spec)
         else:
