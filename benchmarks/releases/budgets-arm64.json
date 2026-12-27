@@ -1,0 +1,59 @@
+{
+  "python": "3.14.5",
+  "machine": "arm64",
+  "system": "Darwin",
+  "totals": {
+    "48": {
+      "fixed": {
+        "payload": 4694,
+        "dictionaries": 9120,
+        "excess": 7,
+        "violations": 5
+      },
+      "dictionary": {
+        "payload": 4869,
+        "dictionaries": 3237,
+        "excess": 4,
+        "violations": 2
+      },
+      "payload": {
+        "payload": 4609,
+        "dictionaries": 7290,
+        "excess": 4,
+        "violations": 2
+      },
+      "total": {
+        "payload": 4808,
+        "dictionaries": 3241,
+        "excess": 4,
+        "violations": 2
+      }
+    },
+    "64": {
+      "fixed": {
+        "payload": 4694,
+        "dictionaries": 9120,
+        "excess": 0,
+        "violations": 0
+      },
+      "dictionary": {
+        "payload": 5239,
+        "dictionaries": 1515,
+        "excess": 0,
+        "violations": 0
+      },
+      "payload": {
+        "payload": 4609,
+        "dictionaries": 7290,
+        "excess": 0,
+        "violations": 0
+      },
+      "total": {
+        "payload": 5239,
+        "dictionaries": 1515,
+        "excess": 0,
+        "violations": 0
+      }
+    }
+  }
+}

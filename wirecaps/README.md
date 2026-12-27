@@ -69,3 +69,31 @@ the shared dictionary are outside the wire-byte totals.
 Run `python3 benchmarks/releases/packets.py` from the repository root.
 Python 3.11–3.13 skip the optional Zstandard control. The compressor build
 can change sizes, winners and the number of orders measured.
+
+### Who pays for the dictionary?
+
+`--objective payload` minimizes total compressed bytes when receivers
+already know the dictionary. `--objective total` adds one complete
+dictionary transmission per batch. Ties prefer shorter dictionaries,
+then index order. Both keep the original cap rules, including the
+concession priorities on infeasible batches. The default is
+`--objective dictionary`.
+
+[An exhaustive audit](../benchmarks/releases/budgets.py) prices every
+dictionary over the same fifteen batches. [Results](../benchmarks/releases/budgets-arm64.json)
+are in bytes. The last column charges a new dictionary each batch.
+
+| 48-byte cap | Payload | Dictionaries | Combined |
+|---|---:|---:|---:|
+| All six, fixed | 4,694 | 9,120 | 13,814 |
+| Shortest feasible dictionary | 4,869 | 3,237 | 8,106 |
+| Minimum payload | 4,609 | 7,290 | 11,899 |
+| Minimum combined | 4,808 | 3,241 | 8,049 |
+
+At either cap the payload objective saves 85 bytes compared with all six
+atoms. At 48 bytes, the three optimized plans have two misses and four
+total excess bytes. At 64 they fit every message. A fixed dictionary
+installed **once across all batches** costs just 608 bytes, so the fixed
+plan then costs 5,302 bytes including provisioning. It still misses
+five packets at the 48-byte cap. The right objective depends on the
+distribution protocol.

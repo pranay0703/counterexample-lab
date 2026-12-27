@@ -28,7 +28,9 @@ def encode(payload, dictionary):
     return blob
 
 
-def solve(spec, base=Path(".")):
+def solve(spec, base=Path("."), *, objective="dictionary"):
+    if objective not in ("dictionary", "payload", "total"):
+        raise ValueError("unknown byte objective")
     atoms = spec["atoms"]
     files = spec["files"]
     if (
@@ -75,7 +77,15 @@ def solve(spec, base=Path(".")):
             "failure_mask": failures,
         }
 
-    # Dictionary size dominates all other objectives. Enumerate the grammar
+    def preference(row):
+        size, payload = row["bytes"], sum(row["sizes"])
+        if objective == "payload":
+            return payload, size, row["order"]
+        if objective == "total":
+            return payload + size, size, row["order"]
+        return size, payload, row["order"]
+
+    # In the default mode dictionary size dominates all other objectives. Enumerate the grammar
     # cheaply, then compress one size layer at a time. Empty comes first.
     orders = [
         (sum(len(atoms[i]) for i in order), order)
@@ -86,17 +96,25 @@ def solve(spec, base=Path(".")):
     rows = []
     solution = None
     for length, order in orders:
-        if solution and length > solution["bytes"]:
-            break
+        if solution:
+            if objective == "dictionary" and length > solution["bytes"]:
+                break
+            # Even an empty raw DEFLATE message needs a block header and terminator.
+            if (
+                objective == "total"
+                and length + 2 * len(payloads) > preference(solution)[0]
+            ):
+                break
         row = measure(order)
         rows.append(row)
         if not row["failure_mask"] and (
-            solution is None or sum(row["sizes"]) < sum(solution["sizes"])
+            solution is None or preference(row) < preference(solution)
         ):
             # The lexicographically earliest equal-length order wins ties.
             solution = row
     report = {
         "zlib": zlib.ZLIB_RUNTIME_VERSION,
+        "objective": objective,
         "candidates": len(orders),
         "measured": len(rows),
         "caps": caps,
@@ -107,7 +125,8 @@ def solve(spec, base=Path(".")):
         report["dictionary_hex"] = materialize(solution["order"]).hex()
         return report
 
-    rows.sort(key=lambda r: (r["bytes"], sum(r["sizes"]), r["order"]))
+    rows.sort(key=preference)
+
     # For a fixed dictionary, exceeding file i's shortfall cannot help
     # any other file. The coordinatewise minimum feasible cap increases
     # therefore suffice to optimize over all possible relaxation vectors.
@@ -151,10 +170,13 @@ def solve(spec, base=Path(".")):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("spec", help="JSON file or demo")
+    parser.add_argument(
+        "--objective", choices=["dictionary", "payload", "total"], default="dictionary"
+    )
     args = parser.parse_args()
     try:
         path = Path(args.spec)
         data = DEMO if args.spec == "demo" else json.loads(path.read_text())
-        print(json.dumps(solve(data, path.parent), indent=2))
+        print(json.dumps(solve(data, path.parent, objective=args.objective), indent=2))
     except (KeyError, OSError, ValueError, TypeError) as exc:
         parser.error(str(exc))

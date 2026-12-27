@@ -111,3 +111,41 @@ class Tests(unittest.TestCase):
             else:
                 self.assertEqual(result["measured"], len(grammar))
                 self.assertNotIn("solution", result)
+
+    def test_objectives_with_and_without_concessions(self):
+        from itertools import permutations
+
+        atoms = ["longitude", "latitude", "timestamp"]
+        texts = ["longitude:43", "latitude:56", "timestamp:1"]
+        candidates = []
+        for n in range(4):
+            for order in permutations(range(3), n):
+                dictionary = "".join(atoms[i] for i in order).encode()
+                sizes = [len(encode(text.encode(), dictionary)) for text in texts]
+                candidates.append((order, len(dictionary), sizes))
+        for cap in (1, 8, 20):
+            spec = {"atoms": atoms, "files": [{"text": s, "cap": cap} for s in texts]}
+            for goal in ("dictionary", "payload", "total"):
+
+                def cost(candidate, cap=cap, goal=goal):
+                    order, size, sizes = candidate
+                    excess = [max(n - cap, 0) for n in sizes]
+                    wire = sum(sizes)
+                    preference = {
+                        "dictionary": (size, wire),
+                        "payload": (wire, size),
+                        "total": (size + wire, size),
+                    }[goal]
+                    return (
+                        sum(excess),
+                        max(excess),
+                        sum(n > 0 for n in excess),
+                        preference,
+                        order,
+                    )
+
+                result = solve(spec, objective=goal)
+                chosen = result.get("solution") or result["minimum_extra_bytes"]
+                self.assertEqual(chosen["order"], min(candidates, key=cost)[0])
+        with self.assertRaises(ValueError):
+            solve(spec, objective="average")
