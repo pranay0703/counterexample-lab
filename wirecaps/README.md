@@ -27,3 +27,45 @@ Run `python3 -m unittest` in this directory.
 On failure, `minimum_extra_bytes` gives an exact joint repair. It minimizes the sum of all cap increases, then the largest individual increase, then the number of changed frames. Remaining ties use the same dictionary ordering as a feasible search. For each dictionary the only increases worth considering are the positive differences between measured sizes and current caps. Any feasible vector for that dictionary must cover each difference.
 
 For example, set both demo limits to one byte. Neither limit can fix the problem alone. The two best orders both need twelve extra bytes in total. The reversed dictionary wins because increasing both limits by six is more balanced than increasing one by five and the other by seven. Use the returned `dictionary_hex` and the corresponding `sizes` to replay the proposal. Caps are independent and the tool leaves the specification unchanged.
+
+## Can a shorter dictionary fit more messages?
+
+The solver orders candidates by **dictionary bytes** before compression,
+then finishes the first feasible size layer. At equal length it keeps the
+lowest payload total and breaks ties by atom indices. No longer dictionary
+can improve the primary objective. Failure still examines the entire
+grammar. `candidates` counts the grammar and `measured` counts the orders
+actually compressed.
+
+[Public packet replay](../benchmarks/releases/packets.py) uses all 149
+[USGS catalog rows](../watermarks/catalog/README.md) in file order.
+The first six records become candidate atoms. Serialize each as compact
+JSON in CSV column order. Group the remaining 143 messages into 14 batches
+of ten and one batch of three. Frame budgets of 48 and 64 bytes are
+modeled constraints. Dictionaries are selected **after** seeing each batch,
+so this is an offline packing problem. The USGS does not use this protocol.
+
+| Frame budget | Orders measured out of 29,355 | Exact layered search | Exhaustive zlib | Oversize packets, chosen / fixed six |
+|---|---:|---:|---:|---:|
+| 48 bytes | 2,455 | 97.43 ms | 985.99 ms | 2 / 5 |
+| 64 bytes | 75 | 10.44 ms | 993.61 ms | 0 / 0 |
+
+The [six paired trials](../benchmarks/releases/packets-arm64.json) cover
+all fifteen batches, alternating first runner after one discarded warmup.
+Both methods use the same raw DEFLATE implementation with byte-for-byte
+replay. The independent control ranks every permutation by concession and
+dictionary cost. Every selected order and every size must agree. The
+48-byte result includes minimum concessions where no candidate fits.
+
+The fixed concatenation actually uses **fewer total payload bytes** than
+the chosen plans (4,694 versus 4,869 at the tighter budget). It requires
+all six atoms at every receiver. With no dictionary all 143 frames miss
+both caps. A secondary control using Python 3.14's Zstandard level 9 with
+the same raw six-atom dictionary missed 59 and 2 packets respectively.
+Zstandard includes frame overhead and uses a different format. Only the
+two exact zlib searches have comparable timings. Provisioning and selecting
+the shared dictionary are outside the wire-byte totals.
+
+Run `python3 benchmarks/releases/packets.py` from the repository root.
+Python 3.11–3.13 skip the optional Zstandard control. The compressor build
+can change sizes, winners and the number of orders measured.

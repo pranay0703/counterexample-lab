@@ -75,24 +75,39 @@ def solve(spec, base=Path(".")):
             "failure_mask": failures,
         }
 
-    rows = [
-        measure(order)
+    # Dictionary size dominates all other objectives. Enumerate the grammar
+    # cheaply, then compress one size layer at a time. Empty comes first.
+    orders = [
+        (sum(len(atoms[i]) for i in order), order)
         for n in range(len(atoms) + 1)
         for order in permutations(range(len(atoms)), n)
     ]
-    rows.sort(key=lambda r: (r["bytes"], sum(r["sizes"]), r["order"]))
+    orders.sort()
+    rows = []
+    solution = None
+    for length, order in orders:
+        if solution and length > solution["bytes"]:
+            break
+        row = measure(order)
+        rows.append(row)
+        if not row["failure_mask"] and (
+            solution is None or sum(row["sizes"]) < sum(solution["sizes"])
+        ):
+            # The lexicographically earliest equal-length order wins ties.
+            solution = row
     report = {
         "zlib": zlib.ZLIB_RUNTIME_VERSION,
-        "candidates": len(rows),
+        "candidates": len(orders),
+        "measured": len(rows),
         "caps": caps,
         "baseline": rows[0]["sizes"],
     }
-    solution = next((r for r in rows if not r["failure_mask"]), None)
     if solution:
         report["solution"] = solution
         report["dictionary_hex"] = materialize(solution["order"]).hex()
         return report
 
+    rows.sort(key=lambda r: (r["bytes"], sum(r["sizes"]), r["order"]))
     # For a fixed dictionary, exceeding file i's shortfall cannot help
     # any other file. The coordinatewise minimum feasible cap increases
     # therefore suffice to optimize over all possible relaxation vectors.

@@ -73,3 +73,41 @@ class Tests(unittest.TestCase):
                     if "solution" in solve(spec):
                         self.assertEqual(plan["total"], total)
                         self.assertLessEqual(max(plan["increase"]), max(i, total - i))
+
+    def test_size_order_and_tie_break_against_exhaustive(self):
+        from itertools import permutations
+        from random import Random
+
+        rng = Random(723)
+        atoms = ["device", "day", "station", "5", "xyz-"]
+        files = ["device=5", "day=5", "station=xyz-"]
+        grammar = []
+        for size in range(6):
+            for order in permutations(range(5), size):
+                dictionary = "".join(atoms[i] for i in order).encode()
+                costs = [len(encode(text.encode(), dictionary)) for text in files]
+                grammar.append((len(dictionary), sum(costs), order, costs))
+        for _ in range(20):
+            caps = [rng.randint(4, 14) for _ in files]
+            result = solve(
+                {
+                    "atoms": atoms,
+                    "files": [
+                        {"text": f, "cap": n} for f, n in zip(files, caps, strict=True)
+                    ],
+                }
+            )
+            valid = [
+                r
+                for r in grammar
+                if all(x <= y for x, y in zip(r[3], caps, strict=True))
+            ]
+            self.assertEqual(result["candidates"], len(grammar))
+            if valid:
+                size, _, order, costs = min(valid)
+                self.assertEqual(result["solution"]["order"], order)
+                self.assertEqual(result["solution"]["sizes"], costs)
+                self.assertEqual(result["measured"], sum(r[0] <= size for r in grammar))
+            else:
+                self.assertEqual(result["measured"], len(grammar))
+                self.assertNotIn("solution", result)
