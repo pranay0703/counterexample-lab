@@ -100,3 +100,29 @@ class TimingTests(unittest.TestCase):
                 ):
                     feasible.append(sum(mask) + mask[0] + mask[2])
             self.assertEqual(min(feasible), cost)
+
+    def test_no_weekly_overlap_and_paired_completions(self):
+        from datetime import datetime
+
+        from sensitivity import benchmark as challenge
+        from sensitivity import disjoint
+
+        archive = json.loads((HERE / "sensitivity-arm64.json").read_text())
+        self.assertEqual(
+            json.loads(json.dumps(challenge(0)["answers"])), archive["answers"]
+        )
+        series = disjoint()["probes"]
+        self.assertEqual(
+            len(
+                {
+                    (p["zone"], datetime.fromisoformat(p["start"]).weekday())
+                    for p in series
+                }
+            ),
+            16,
+        )
+        self.assertEqual(archive["answers"]["costs"], {"0": 274, "3": 31, "4": 167})
+        for group in archive["timings"].values():
+            for method, samples in group["ns"].items():
+                self.assertEqual(len(samples), 12)
+                self.assertEqual(median(samples), group["median_ns"][method])

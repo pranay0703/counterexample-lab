@@ -132,7 +132,7 @@ exposes one eligible record among 84,478,098,072,862,400 schedules.
 
 These are medians over 16 alternating pairs after one warmup pair.
 Resident time averages a loop over the same prepared batch, with
-100,000 calls per sample through a volatile function pointer. Cold time
+100,000 calls per sample through a volatile function pointer, or 12,500 complete eight-case batches when measuring the original corpus. Cold time
 includes one fresh process, input, formatting and output capture per
 batch. Both exclude compilation and projecting the USGS records.
 Startup dominates cold times. The small differences there do not support

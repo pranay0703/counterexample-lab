@@ -91,3 +91,33 @@ block under all four starts. Optimizing the offsets saves one worst-case
 tick in one block. In five others it reduces attempts at the worst finish
 time. These are counterfactual policies on recorded arrivals, not measured
 throttling events.
+
+## Two cases that challenge the original projections
+
+The original clock study has just one ambiguous join, and the calendar
+study is deliberately rich in overlapping dates. A [second run](sensitivity-arm64.json)
+changes these conditions. Run `python3 sensitivity.py` on the same interpreter
+to reproduce the experiment with 12 alternating pairs after one warmup.
+
+* **Disjoint calendars.** Shift each successive group of four invitations by
+  one additional weekday. No two series in a zone now share a wall date.
+  Both methods still choose three normally and six with loss tolerance.
+  The median falls from 14.439 to 12.165 ms. Reusing TZif objects and
+  pruning repeated masks still helps here, but much less than before.
+* **Adjacent completions.** Within each capture sort by completion and pair
+  successive requests, leaving out one unmatched tail overall. Apply the
+  original four-millisecond buckets and clock model to all 472 pairs.
+  This deliberately stresses finishes close together. **198 pairs** now
+  require a measurement. Of those, 31 cost three and 167 cost four.
+  Across 5,508 feasible assignments, the full reports agree exactly.
+  The median falls from 163.192 to 19.669 ms with propagation.
+* **Cost-only check.** Project those same joins onto independent intervals
+  of time remaining until wake. The [adjacent-crossing method](../../join_timing/adjacent.py)
+  and [explicit enumeration](sensitivity.py) agree on the number of feasible
+  assignments and minimum cost for each pair. The medians are 0.208 and
+  1.127 ms respectively. This comparison starts with projected intervals
+  and returns only two numbers. It cannot replace full decoder synthesis.
+
+All measured calendar and flight controls are optimization ablations.
+The small direct flight pricing oracle belongs to the test suite and
+omits the chosen policy, the smallest forcing scenario set and replay.
