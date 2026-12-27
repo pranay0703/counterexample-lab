@@ -125,3 +125,46 @@ class ProbeTests(unittest.TestCase):
     def test_invalid_width(self):
         with self.assertRaises(ValueError):
             analyze(DEMO | {"probes": [DEMO["probes"][0] | {"width": 0}]})
+
+
+class NecessaryBounds(unittest.TestCase):
+    def test_equivalence_over_random_networks(self):
+        from random import Random
+
+        rng = Random(739)
+        for _ in range(250):
+            events = {k: [k, rng.randint(-5, 5)] for k in "abcd"}
+            clocks = {k: [-2, 2] if k != "d" else [0, 0] for k in events}
+            transit = [
+                [
+                    rng.choice("abcd"),
+                    rng.choice("abcd"),
+                    rng.randrange(4),
+                    rng.randrange(4, 10),
+                ]
+                for _ in range(rng.randrange(6))
+            ]
+            join = {
+                "replies": {"a": rng.randrange(3), "b": rng.randrange(3), "c": 0},
+                "resume": "d",
+                "wake_delay": [rng.randrange(2), 3],
+            }
+            case = {
+                "events": events,
+                "clocks": clocks,
+                "transit": transit,
+                "join": join,
+            }
+            self.assertEqual(list(worlds(case)), list(worlds(case, prune=False)))
+
+    def test_upper_wake_bound_is_only_for_final_reply(self):
+        case = DEMO | {
+            "events": {"front": ["front", 100], "a": ["stock", 1], "b": ["card", 99]},
+            "transit": [],
+            "join": {
+                "replies": {"a": 0, "b": 0},
+                "resume": "front",
+                "wake_delay": [1, 1],
+            },
+        }
+        self.assertEqual(len(list(worlds(case))), 5)

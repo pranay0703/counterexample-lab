@@ -38,3 +38,13 @@ The input is capped at 100 kB, eight clocks, 8,192 candidate alignments, 64 even
 ## Replay an alignment
 
 Pass the trace and the `corrections` dictionary from a reported example to `reconstruct(spec, corrections)`. A vector with a missing, extra, noninteger or out-of-domain coordinate raises `ValueError`, even if the computed durations look plausible. An in-domain vector inconsistent with the travel or wake evidence returns `None`. Otherwise the returned arrivals, wake delay and last replies can be compared directly with the example. As a cross-check, the tests shift each host's local epoch while translating its correction range in the opposite direction. This leaves all feasible arrivals and the decoder unchanged.
+
+## Prune clock domains before enumerating
+
+A transit interval implies lower and upper bounds on the difference of two
+clock corrections. Forward and reverse propagation tighten both domains.
+All replies precede resume by at least the minimum wake delay, but only a
+last arrival must be within the maximum delay. Applying the latter to all
+replies would discard valid explanations. The final per-vector replay
+remains authoritative. [Compare the exhaustive and pruned runs](../benchmarks/timing/)
+on 945 recorded browser requests grouped into modeled joins.

@@ -104,8 +104,47 @@ def _evaluate(spec, corrections):
     }
 
 
-def worlds(spec):
+def narrowed(spec, intervals):
+    """Tighten constant correction domains using necessary difference bounds."""
+    domain = dict(zip(spec["clocks"], intervals, strict=True))
+    join = spec["join"]
+    # Every reply precedes wake by at least its travel time plus the
+    # minimum scheduler delay. Only the final reply has the upper bound.
+    edges = list(spec["transit"])
+    for name, lag in join["replies"].items():
+        edges.append((name, join["resume"], lag + join["wake_delay"][0], None))
+    limits = []
+    for first, second, lo, hi in edges:
+        a, x = spec["events"][first]
+        b, y = spec["events"][second]
+        limits.append((a, b, lo + x - y))
+        if hi is not None:
+            limits.append((b, a, y - x - hi))
+    for _ in range(len(domain)):
+        changed = False
+        for a, b, offset in limits:
+            # correction[b] >= correction[a] + offset
+            left, high = domain[a]
+            low, right = domain[b]
+            if left + offset > right or (a == b and offset > 0):
+                return None
+            if left + offset > low:
+                domain[b] = (left + offset, right)
+                changed = True
+            if right - offset < high:
+                domain[a] = (left, right - offset)
+                changed = True
+        if not changed:
+            break
+    return list(domain.values())
+
+
+def worlds(spec, *, prune=True):
     intervals = validate(spec)
+    if prune:
+        intervals = narrowed(spec, intervals)
+        if intervals is None:
+            return
     for vector in product(*(range(lo, hi + 1) for lo, hi in intervals)):
         world = _evaluate(spec, dict(zip(spec["clocks"], vector, strict=True)))
         if world is not None:
@@ -218,8 +257,8 @@ def distinguish(spec, feasible):
     }
 
 
-def analyze(spec):
-    feasible = list(worlds(spec))
+def analyze(spec, *, prune=True):
+    feasible = list(worlds(spec, prune=prune))
     validate_probes(spec)
     if not feasible:
         return {"status": "inconsistent"}
