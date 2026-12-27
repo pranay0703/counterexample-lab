@@ -39,3 +39,48 @@ class Envelopes(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 analyze(json.loads(EXAMPLE.read_text()) | patch)
+
+
+class QueryPlanning(unittest.TestCase):
+    def test_demo(self):
+        r = analyze(json.loads(EXAMPLE.read_text()))
+        self.assertEqual(r["worst_remaining"]["width"], 9)
+        self.assertEqual(r["recommended_time"], 5)
+
+    def test_no_gain_for_single_level(self):
+        spec = json.loads(EXAMPLE.read_text()) | {"levels": [[1, 1]]}
+        r = analyze(spec)
+        self.assertTrue(all(o["guaranteed_gain"] == 0 for o in r["options"]))
+
+    def test_adversary_against_direct_integration(self):
+        # All corners on these examples are half integers. Quarter-step checks
+        # sample both the corners and the linear intervals between them.
+        for a, b in [(0, 1), (3, -1), (-2, -2), (1, 2)]:
+            spec = {
+                "samples": [[0, a], [6, b]],
+                "slope": 1,
+                "levels": [[-1, 3], [1, 2], [2, 1]],
+                "candidates": [1, 2, 3, 4, 5],
+            }
+            r = analyze(spec)
+            for o in r["options"]:
+                lo, hi = o["feasible"]
+                x = o["time"]
+                widths = {
+                    Q(i, 4): analyze(
+                        {
+                            "samples": [[0, a], [int(x), str(Q(i, 4))], [6, b]],
+                            "slope": 1,
+                            "levels": spec["levels"],
+                        }
+                    )["width"]
+                    for i in range(int(lo * 4), int(hi * 4) + 1)
+                }
+                self.assertEqual(max(widths.values()), widths[o["worst_reply"]])
+                self.assertEqual(
+                    r["width"] - max(widths.values()), o["guaranteed_gain"]
+                )
+
+    def test_existing_timestamp_rejected(self):
+        with self.assertRaises(ValueError):
+            analyze(json.loads(EXAMPLE.read_text()) | {"candidates": [10]})

@@ -90,8 +90,73 @@ def summarize(points, slope, levels):
     }
 
 
+def uncertainty(d, a, b, slope, levels):
+    return sum(w * max(0, d - (abs(a - z) + abs(b - z)) / slope) for z, w in levels)
+
+
+def worst_reply(left, right, x, slope, levels):
+    """Maximize remaining uncertainty over the entire real response interval."""
+    t, a = left
+    u, b = right
+    low = max(a - slope * (x - t), b - slope * (u - x))
+    high = min(a + slope * (x - t), b + slope * (u - x))
+    corners = {low, high}
+    for z, _ in levels:
+        corners.add(z)
+        for d, v in [(x - t, a), (u - x, b)]:
+            radius = slope * d - abs(v - z)
+            if radius > 0:
+                corners.update((z - radius, z + radius))
+
+    def residual(y):
+        return uncertainty(x - t, a, y, slope, levels) + uncertainty(
+            u - x, y, b, slope, levels
+        )
+
+    remaining, reply = max((residual(y), y) for y in corners if low <= y <= high)
+    return {
+        "time": x,
+        "feasible": [low, high],
+        "worst_reply": reply,
+        "guaranteed_gain": uncertainty(u - t, a, b, slope, levels) - remaining,
+    }
+
+
 def analyze(spec):
-    return summarize(*read(spec))
+    points, slope, levels = read(spec)
+    result = summarize(points, slope, levels)
+    if "candidates" not in spec:
+        return result
+    candidates = spec["candidates"]
+    if not isinstance(candidates, list) or not 1 <= len(candidates) <= 64:
+        raise ValueError("provide 1..64 candidate times")
+    options = []
+    for x in sorted(set(map(rational, candidates))):
+        gap = next(
+            (
+                (left, right)
+                for left, right in adjacent(points)
+                if left[0] < x < right[0]
+            ),
+            None,
+        )
+        if gap is None:
+            raise ValueError(
+                "each query must fall strictly between consecutive measurements"
+            )
+        options.append(worst_reply(*gap, x, slope, levels))
+    best = max(options, key=lambda r: r["guaranteed_gain"])
+    witness = summarize(
+        sorted([*points, (best["time"], best["worst_reply"])]), slope, levels
+    )
+    result.update(
+        {
+            "options": options,
+            "recommended_time": best["time"],
+            "worst_remaining": witness,
+        }
+    )
+    return result
 
 
 if __name__ == "__main__":
