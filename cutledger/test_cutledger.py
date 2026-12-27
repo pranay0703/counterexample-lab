@@ -48,6 +48,14 @@ class CutTests(unittest.TestCase):
         self.assertTrue(out["repair"]["verified"])
         self.assertEqual(len(out["repair"]["statements"]), 4)
 
+    def test_subnormal_and_high_precision_reals(self):
+        values = [[2.51440608216108e-234], [-4.051560533823939e-214], [5e-324]]
+        table = {"columns": ["x"], "initial": values, "copied": []}
+        result = analyze({"tables": {"t": table}, "transactions": []})
+        patch = result["repair"]["statements"]
+        self.assertEqual([stmt["params"] for stmt in patch[1:]], values)
+        self.assertTrue(result["repair"]["verified"])
+
     def test_typed_bags(self):
         self.assertNotEqual(bag([[1]]), bag([[1.0]]))
         self.assertNotEqual(bag([[1]]), bag([["1"]]))

@@ -31,6 +31,10 @@ and last appearances of draft as an interval would incorrectly accept cut 1.
 Cutledger retains the gap. Its cheapest repair replaces draft with `(1, 0)`
 at cut 1, costing 2. It executes the proposed statements against a second
 in-memory copy of the **export** and compares all tables with the chosen cut.
+Each entry in `repair.statements` contains `sql` and a positional `params` array.
+Replay in order using `connection.execute(entry["sql"], entry["params"])`
+within a transaction on a disposable copy. Bind parameters directly, preserving
+floating-point values even when SQLite would round their decimal SQL literals.
 
 ## Try another history
 
@@ -75,7 +79,7 @@ limits are safeguards for local experiments, not a security sandbox.
 
 The CLI accepts up to 1 MB of JSON, 16 tables, 32 columns per table, 128
 commits and 64 DML statements per commit. There is a cumulative two-million
-character budget on replayed SQL literals, a SQLite VM instruction budget,
+character budget on replayed cell representations, a SQLite VM instruction budget,
 and additional SQLite length and page limits. SQL functions are allowlisted.
 Binary data, live WAL reconstruction and schema changes are outside scope.
 

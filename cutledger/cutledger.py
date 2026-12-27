@@ -40,23 +40,22 @@ def identifier(name):
     return f'"{name}"'
 
 
-def literal(cell):
-    if cell is None:
-        return "NULL"
-    if type(cell) is int and -(2**63) <= cell < 2**63:
-        return str(cell)
-    if type(cell) is float and math.isfinite(cell):
+def cell_key(cell):
+    if (
+        cell is None
+        or isinstance(cell, str)
+        or type(cell) is int
+        and -(2**63) <= cell < 2**63
+        or type(cell) is float
+        and math.isfinite(cell)
+    ):
         return repr(cell)
-    if isinstance(cell, str):
-        if "\x00" in cell:
-            return f"CAST(X'{cell.encode().hex()}' AS TEXT)"
-        return "'" + cell.replace("'", "''") + "'"
     raise ValueError("expected NULL, signed 64-bit integer, finite real or text")
 
 
 def bag(rows):
-    # SQL literals preserve storage classes. Counter keeps duplicate rows.
-    return Counter(tuple(map(literal, row)) for row in rows)
+    # Python representations preserve storage classes. Counter keeps duplicate rows.
+    return Counter(tuple(map(cell_key, row)) for row in rows)
 
 
 def load(db, tables, source):
@@ -74,7 +73,7 @@ def load(db, tables, source):
                 raise ValueError(f"invalid {key} rows for {name}")
             for row in rows:
                 for cell in row:
-                    literal(cell)
+                    cell_key(cell)
         db.executemany(
             f"INSERT INTO {table} VALUES ({','.join('?' for _ in columns)})",
             spec[source],
@@ -168,7 +167,7 @@ def analyze(spec):
             for name in sorted(tables):
                 rows = []
                 for row in db.execute(f"SELECT * FROM {identifier(name)}"):
-                    remaining -= sum(len(literal(v)) for v in row)
+                    remaining -= sum(len(cell_key(v)) for v in row)
                     if remaining < 0:
                         raise ValueError("exceeded 2 MB replay budget")
                     rows.append(row)
@@ -188,15 +187,19 @@ def analyze(spec):
     patch = []
     for name in replace:
         table = identifier(name)
-        patch.append(f"DELETE FROM {table};")
+        patch.append({"sql": f"DELETE FROM {table};", "params": []})
         for row in snapshot[name]:
-            patch.append(f"INSERT INTO {table} VALUES ({','.join(map(literal, row))});")
+            # Preserve binary floats via bindings. SQLite may round SQL literals.
+            marks = ",".join("?" for _ in row)
+            patch.append(
+                {"sql": f"INSERT INTO {table} VALUES ({marks});", "params": list(row)}
+            )
 
     # Rebuild from the exported tables, never from the replay database.
     with closing(sqlite3.connect(":memory:")) as trial:
         load(trial, tables, "copied")
         for statement in patch:
-            trial.execute(statement)
+            trial.execute(statement["sql"], statement["params"])
         for name, rows in snapshot.items():
             if bag(trial.execute(f"SELECT * FROM {identifier(name)}")) != bag(rows):
                 raise RuntimeError(f"repair verification failed for {name}")
