@@ -51,6 +51,7 @@ struct Report {
     std::size_t root_signatures = 0;
     // A replayable expression. Nonnegative tokens index leaves, -1 adds two values.
     std::vector<int> postfix;
+    std::vector<Word> prefix_matches;
 };
 
 namespace detail {
@@ -79,8 +80,8 @@ inline void accumulate(Word& dst, Word a, Word b = 1) {
 }
 
 inline void validate(const std::vector<Observation>& panel) {
-    if (panel.empty() || panel.size() > 16)
-        throw std::invalid_argument("expected 1..16 observations");
+    if (panel.empty() || panel.size() > 32)
+        throw std::invalid_argument("expected 1..32 observations");
     const auto n = panel.front().x.size();
     if (n < 2 || n > 37)
         throw std::invalid_argument("expected 2..37 columns");
@@ -168,6 +169,19 @@ inline std::vector<Report> count_many(const std::vector<Observation>& panel,
     for (std::size_t k = 0; k < results.size(); ++k) {
         for (std::size_t r = 0; r < panel.size(); ++r)
             signature[r] = bits(k == 0 ? panel[r].sum : alternatives[k - 1][r]);
+        // Partition root multiplicities by the first mismatch. Suffix sums
+        // then recover the count for every chronological prefix at once.
+        auto& prefix = results[k].prefix_matches;
+        prefix.resize(panel.size());
+        for (const auto& [key, node] : root) {
+            std::size_t equal = 0;
+            while (equal < key.size() && key[equal] == signature[equal])
+                ++equal;
+            if (equal)
+                detail::accumulate(prefix[equal - 1], node.count);
+        }
+        for (std::size_t end = prefix.size() - 1; end; --end)
+            detail::accumulate(prefix[end - 1], prefix[end]);
         if (auto match = root.find(signature); match != root.end()) {
             results[k].compatible_count = match->second.count;
             detail::expand(match->second, results[k].postfix);

@@ -12,8 +12,8 @@ from roundpanel import DEMO, evaluate, number
 
 def encode(panel):
     """Bridge JSON and C++ through binary64 words, preserving the sign of zero."""
-    if not isinstance(panel, list) or not 1 <= len(panel) <= 16:
-        raise ValueError("expected 1..16 rows")
+    if not isinstance(panel, list) or not 1 <= len(panel) <= 32:
+        raise ValueError("expected 1..32 rows")
     width = len(panel[0]["x"])
     if not 2 <= width <= 37:
         raise ValueError("expected width 2..37")
@@ -37,6 +37,16 @@ def verify(panel, report):
         or not 0 <= matches <= total
     ):
         raise ValueError("invalid tree counts")
+    if "prefix_matches" in report:
+        prefix = report["prefix_matches"]
+        if (
+            not isinstance(prefix, list)
+            or len(prefix) != len(panel)
+            or any(type(n) is not int or not 0 <= n <= total for n in prefix)
+            or prefix[-1] != matches
+            or prefix != sorted(prefix, reverse=True)
+        ):
+            raise ValueError("inconsistent prefix counts")
     tokens = report["postfix"]
     if not isinstance(tokens, list) or len(tokens) != (2 * n - 1 if matches else 0):
         raise ValueError("missing or unexpected witness")
@@ -69,8 +79,8 @@ def compare_kernels(inputs, targets, engine):
     """Count every target vector on one shared panel and replay each witness."""
     if not isinstance(targets, dict) or not 1 <= len(targets) <= 32:
         raise ValueError("expected 1..32 named targets")
-    if not isinstance(inputs, list) or not 1 <= len(inputs) <= 16:
-        raise ValueError("expected 1..16 input vectors")
+    if not isinstance(inputs, list) or not 1 <= len(inputs) <= 32:
+        raise ValueError("expected 1..32 input vectors")
     panels = {}
     for key, vector in targets.items():
         if not isinstance(key, str) or not key or not isinstance(vector, list):

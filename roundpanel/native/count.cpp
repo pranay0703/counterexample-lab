@@ -20,8 +20,8 @@ sums::Word read_number() {
 
 std::vector<sums::Observation> input() {
     int rows, width;
-    if (!(std::cin >> rows >> width) || rows < 1 || rows > 16 || width < 2 || width > 37)
-        throw std::invalid_argument("expected 1..16 rows and 2..37 columns");
+    if (!(std::cin >> rows >> width) || rows < 1 || rows > 32 || width < 2 || width > 37)
+        throw std::invalid_argument("expected 1..32 rows and 2..37 columns");
     std::vector<sums::Observation> panel(rows);
     for (auto& row : panel) {
         for (int i = 0; i < width; ++i)
@@ -37,7 +37,13 @@ void emit(const sums::Report& r) {
               << ",\"states\":" << r.states
               << ",\"combinations\":" << r.combinations
               << ",\"root_signatures\":" << r.root_signatures
-              << ",\"postfix\":[";
+              << ",\"prefix_matches\":[";
+    for (std::size_t i = 0; i < r.prefix_matches.size(); ++i) {
+        if (i)
+            std::cout << ',';
+        std::cout << r.prefix_matches[i];
+    }
+    std::cout << "],\"postfix\":[";
     for (std::size_t i = 0; i < r.postfix.size(); ++i)
         std::cout << (i ? "," : "") << r.postfix[i];
     std::cout << "]}";

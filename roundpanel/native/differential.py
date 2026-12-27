@@ -35,6 +35,9 @@ def compare(engine, panel):
         f"signatures merged incorrectly for {panel}",
     )
     check((r["witness"] is not None) == bool(states[target]), "wrong witness status")
+    for k, n in enumerate(r["prefix_matches"], 1):
+        expected = sum(value for key, value in states.items() if key[:k] == target[:k])
+        check(n == expected, "wrong prefix multiplicity")
     return r
 
 

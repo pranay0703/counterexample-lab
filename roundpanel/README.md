@@ -40,7 +40,7 @@ The audit minimizes the worst remaining number of deletion sets, breaking ties b
 
 ## Count larger panels with C++17
 
-The optional [interval engine](native/intervals.hpp) handles **2–37 columns** and up to 16 observations. It answers a narrower question than the Python enumerator. How many ordered addition trees explain every recorded sum, and can we replay one? Use the original command for tree-by-tree inspection, conflict cores, repair sets and next-probe design at widths up to eight.
+The optional [interval engine](native/intervals.hpp) handles **2–37 columns** and up to 32 observations. It answers a narrower question than the Python enumerator. How many ordered addition trees explain every recorded sum, and can we replay one? Use the original command for tree-by-tree inspection, conflict cores, repair sets and next-probe design at widths up to eight.
 
 From this directory, compile with a C++17 compiler using ordinary binary64 arithmetic. The adapter takes the path to a trusted executable. No third-party libraries are needed.
 
@@ -85,3 +85,6 @@ If several systems processed the same input rows, compute every interval just on
 ```
 
 Run `python3 native.py --batch --engine "$build/count" kernels.json`. Each of the first two targets admits one distinct tree. The last has none. Each report repeats the shared work counters, so do not add those counters across targets. The adapter validates every nonempty target's representative tree independently. A kernel's outputs may fit an ordered tree by coincidence. The actual reduction algorithm remains unknown.
+
+
+Each report includes `prefix_matches`. Item i counts trees explaining observations 0 through i, with the supplied row order preserved. An all-zero suffix pinpoints the first observation that rules out a common tree **given the earlier observations**. It does not establish that the new row was recorded incorrectly. The engine partitions root signatures by the first mismatch and takes cumulative suffix sums, without rebuilding the interval table.

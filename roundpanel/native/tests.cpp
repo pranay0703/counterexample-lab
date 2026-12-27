@@ -72,6 +72,13 @@ int main() {
     check(sums::count({right}).compatible_count == 1);
     const auto clash = sums::count({left, right});
     check(clash.compatible_count == 0 && clash.postfix.empty());
+    check(clash.prefix_matches == std::vector<sums::Word>({1, 0}));
+    std::vector<sums::Observation> long_panel(32, left);
+    long_panel.back() = right;
+    const auto curve = sums::count(long_panel).prefix_matches;
+    check(curve.size() == 32 && curve[30] == 1 && curve.back() == 0);
+    long_panel.push_back(right);
+    rejects<std::invalid_argument>([&] { sums::count(long_panel); });
 
     check(sums::count({{{-0.0, -0.0}, -0.0}}).compatible_count == 1);
     check(sums::count({{{-0.0, -0.0}, 0.0}}).compatible_count == 0);
