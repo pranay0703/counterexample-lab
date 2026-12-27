@@ -1,5 +1,7 @@
 # Thirty-two years, twelve addition trees that fit NumPy
 
+[Follow-up on both panel sizes](RESIDENT.md) measures the effect of process startup against preallocated and batched NumPy controls. The command-line lead reversed on review.
+
 A perfectly rounded answer can be impossible for a particular arithmetic model. In the [recorded run](macos-arm64.json), Python's `math.fsum` agreed with the correctly rounded result for every year. Still, **no fixed ordered binary addition tree** explains those 32 outputs. NumPy differed from correct rounding in four years, yet twelve trees explain every one of its outputs. Accuracy and compatibility are separate questions.
 
 ## Workload

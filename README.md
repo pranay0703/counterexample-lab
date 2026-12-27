@@ -16,7 +16,7 @@ A backup contains three tables. Each table matches the transaction log at two po
 
 ## What survives contact with real data?
 
-Three experiments use public observations. Each comparison checks the result before reporting a time.
+[All twenty experiments now have comparative runs](benchmarks/RESULTS.md) using observed data, program traces or repository history. Each report separates what was recorded from what was modeled. Three examples show what the measurements can establish.
 
 | Question | What the experiment found |
 |---|---|
@@ -100,7 +100,8 @@ python3 lab.py test timing                # or one track
 python3 -m unittest discover -s checks    # external CLI and replay tests
 python3 -m unittest discover -s watermarks/catalog  # public catalog and timing records
 python3 benchmarks/toolchain.py           # optional Go and C++17 verification
-python3 benchmarks/public_workloads.py    # optional comparisons, dependencies in benchmarks/
+python3 benchmarks/public_workloads.py    # NOAA, USGS and Lighthouse comparisons
+python3 benchmarks/replay.py              # remaining 17 comparisons, full Git history
 ```
 
 The experiments use established methods including dynamic programming, minimum cuts, partition refinement and differential testing. Each minimum or impossibility claim depends on its stated input model. The default demos are controlled examples, with [archived time-zone data](tzprobe/fixtures/NOTICE) in the calendar experiment. Several run real Git, SQLite and zlib operations. The SQLite experiment measures VM steps under the recorded build. Wall-clock performance can vary.

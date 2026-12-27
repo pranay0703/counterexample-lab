@@ -13,6 +13,16 @@ Both commands build into a temporary directory and run serially. Set `CXX` to an
 
 ## Public workloads
 
+[Browse all twenty workload comparisons](RESULTS.md) for the latest results,
+including the cases where a competitor finished first. The table below
+preserves the original three studies. For the follow-ups, see
+[loaded C++ versus stronger NumPy implementations](../roundpanel/field/RESIDENT.md),
+[one-mark and moving-mark delivery counts](../watermarks/catalog/#count-the-schedules-that-miss-a-marker)
+and [percentiles under missing observations](../scrapetwins/lighthouse/).
+
+Run `nice -n 10 python3 benchmarks/replay.py` for the additional seventeen
+projects. See the [full replay requirements](RESULTS.md#repeat-the-checks).
+
 Run `nice -n 10 python3 benchmarks/public_workloads.py` to repeat the comparative checks locally. Use Python 3.13 or 3.14, Go 1.22+, C++17, NetworkX 3.6.1, NumPy 2.5.2 and SciPy 1.18.1. The Linux CI job pins [wheel hashes](linux-cp313.txt) for CPython 3.13 on x86-64. On other platforms, install the same versions into a disposable virtual environment if needed. The comparison command itself uses local data and limits numerical libraries and Go to one thread. The ordinary Python demos require none of these packages.
 
 | Workload and timing unit | Median elapsed time on one ARM64 Mac | What limits the comparison |
