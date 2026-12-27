@@ -1,0 +1,82 @@
+#include "intervals.hpp"
+
+#include <iostream>
+
+namespace {
+
+void check(bool ok) {
+    if (!ok)
+        throw std::runtime_error("check failed");
+}
+
+template <typename Error, typename Work>
+void rejects(Work run) {
+    try {
+        run();
+    } catch (const Error&) {
+        return;
+    }
+    throw std::runtime_error("expected rejection");
+}
+
+void replay(const sums::Report& report, const sums::Observation& row) {
+    std::vector<double> stack;
+    int leaf = 0;
+    for (int token : report.postfix) {
+        if (token == -1) {
+            check(stack.size() >= 2);
+            double rhs = stack.back();
+            stack.pop_back();
+            stack.back() += rhs;
+        } else {
+            check(token == leaf++);
+            stack.push_back(row.x.at(token));
+        }
+    }
+    check(leaf == static_cast<int>(row.x.size()));
+    check(stack.size() == 1 && sums::bits(stack.back()) == sums::bits(row.sum));
+}
+
+}  // namespace
+
+int main() {
+    const double h = 0x1p54;
+    const std::vector<sums::Observation> demo = {
+        {{1e16, -1e16, 1, 1, 1}, 3}, {{1, 2, 3, 4, 5}, 15}};
+    const auto result = sums::count(demo);
+    check(result.searched == 14 && result.compatible_count == 6);
+    for (const auto& row : demo)
+        replay(result, row);
+
+    // Each individual row has a solution but requires a different root split.
+    const sums::Observation left{{h, -h, 1}, 1}, right{{1, h, -h}, 1};
+    check(sums::count({left}).compatible_count == 1);
+    check(sums::count({right}).compatible_count == 1);
+    const auto clash = sums::count({left, right});
+    check(clash.compatible_count == 0 && clash.postfix.empty());
+
+    check(sums::count({{{-0.0, -0.0}, -0.0}}).compatible_count == 1);
+    check(sums::count({{{-0.0, -0.0}, 0.0}}).compatible_count == 0);
+    check(sums::count({{{sums::value(1), sums::value(1)}, sums::value(2)}})
+              .compatible_count == 1);
+
+    const sums::Observation wide{std::vector<double>(37, 1.0), 37};
+    const auto many = sums::count({wide});
+    check(many.searched == 11'959'798'385'860'453'492ULL);
+    check(many.searched == many.compatible_count && many.states == 703);
+    check(many.root_signatures == 1 && many.combinations == 8436);
+    replay(many, wide);
+
+    rejects<std::length_error>([&] { sums::count(demo, {4, 100}); });
+    rejects<std::length_error>([&] { sums::count(demo, {100, 0}); });
+    rejects<std::invalid_argument>([] { sums::count({}); });
+    rejects<std::invalid_argument>([&] { sums::count({left, wide}); });
+    rejects<std::invalid_argument>([] { sums::count({{std::vector<double>(38), 0}}); });
+    rejects<std::invalid_argument>([] { sums::count({{{0, INFINITY}, 0}}); });
+    rejects<std::overflow_error>([] { sums::count({{{DBL_MAX, DBL_MAX, -DBL_MAX}, 0}}); });
+    rejects<std::overflow_error>([] {
+        sums::Word count = 2;
+        sums::detail::accumulate(count, std::numeric_limits<sums::Word>::max() / 2, 2);
+    });
+    std::cout << "Interval invariants passed\n";
+}
