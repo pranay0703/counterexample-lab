@@ -74,3 +74,30 @@ class Measurements(unittest.TestCase):
                     if kind == "data":
                         expected[event] = drops(i) if time < final else 0
             self.assertEqual(observed["dropped_orders"], expected)
+
+    def test_crossover_marginals(self):
+        import json
+        from math import factorial
+        from statistics import median
+
+        from crossover import workload
+
+        raw = json.loads((HERE / "crossover-macos-arm64.json").read_text())
+        self.assertEqual([r["records_each"] for r in raw["sweep"]], list(range(1, 6)))
+        for entry in raw["sweep"]:
+            n = entry["records_each"] + 1
+            producers = workload(n - 1)["producers"]
+            self.assertEqual(list(producers), ["ak", "ci", "hv"])
+            self.assertEqual(entry["schedules"], factorial(3 * n) // factorial(n) ** 3)
+            final = min(stream[1][2] for stream in producers.values())
+            expected = {}
+            for stream in producers.values():
+                self.assertEqual(len(stream), n)
+                for i, (event, kind, time, *_) in enumerate(stream):
+                    if kind == "data":
+                        expected[event] = drops(i, n) if time < final else 0
+            self.assertEqual(entry["dropped_orders"], expected)
+            self.assertEqual(set(entry["samples_ns"]), {"go", "cpp"})
+            for name, times in entry["samples_ns"].items():
+                self.assertEqual(len(times), raw["repeats"])
+                self.assertEqual(median(times), entry["median_ns"][name])

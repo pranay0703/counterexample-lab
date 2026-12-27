@@ -45,3 +45,21 @@ The common output is total schedule count and the exact number dropping each dat
 On this Mac the specialized C++ enumerator was fastest. It enumerates distinct permutations of the producer labels and counts eligible late records after the final mark. NetworkX instead generates all topological sorts of the three chains. Its Python adapter scans each order backwards until the last mark. Both shortcuts exploit this exact workload shape. The Go program handles general dependencies, multiple updates, idleness and resumption as well.
 
 Each of three measured rounds rotated the first runner, after one unmeasured warmup round. Input projection, materializing files, imports, Go compilation and C++ compilation (`-O3`) were excluded. The Python driver stayed resident for NetworkX, including graph construction and counting. For each case it launched a fresh native process, including startup, reading inputs, output capture and parsing. Go received JSON with IDs and C++ received compact precomputed window ends over stdin. Go used `GOMAXPROCS=1`. These end-to-end adapter differences especially affect the short cases. Only the measurements on the recorded setup are supported. No language ranking or advantage over a production stream processor follows.
+
+### When does enumeration start to cost more?
+
+Run `nice -n 10 python3 crossover.py > sweep.json` to reproduce a separate [length sweep](crossover-macos-arm64.json). Fix the first alphabetical triple (AK, CI, HV) and extend the prefix of each observed revision history, keeping the same one-mark rule. The C++ baseline now dispatches to a fixed-size specialization per length. The eight-case measurements above predate this generalization.
+
+| Data rows per network | Legal orders | Go states | Go median | C++ median |
+|---:|---:|---:|---:|---:|
+| 1 | 90 | 27 | 3.44 ms | 3.44 ms |
+| 2 | 1,680 | 64 | 4.58 ms | 3.08 ms |
+| 3 | 34,650 | 125 | 3.62 ms | 3.28 ms |
+| 4 | 756,756 | 216 | 4.13 ms | 15.43 ms |
+| 5 | 17,153,136 | 343 | 4.73 ms | 281.41 ms |
+
+Each cell summarizes four fresh processes after one warmup, alternating order at each length. Time covers launch through output capture. The driver decodes and checks all counts outside this timer. The one-row case includes meaningful work but gives a sense of fixed startup and I/O costs. At three rows the observed ranges overlap. At four rows every C++ sample exceeded every Go sample. No startup correction is subtracted. This measures fresh processes on a warmed machine, with no attempt to evict file caches.
+
+For chains of length L including the mark, this workload has (3L)! / (L!)³ legal orders. The Go solver visits just (L+1)³ cursor triples because the cursors determine every other component of the state here. Arbitrary idle and resume patterns need not share this property. Python enumeration is omitted from this sweep.
+
+There is also a faster mathematical shortcut for these particular inputs. An eligible record at zero-based position i after its own mark drops exactly when the other two streams have each taken at least two steps. Sum over their prefix lengths j and k from 2 through L. For every pair multiply the number of shuffles of lengths (i, j, k) by the shuffles of (L−1−i, L−j, L−k). The [independent count tests](test_cases.py) apply this formula to all 72 original and 45 sweep counts. This shortcut exploits the absence of extra order constraints and changing marks. The table compares general dynamic programming with native enumeration, and establishes no lower bound on the cost of this restricted query.

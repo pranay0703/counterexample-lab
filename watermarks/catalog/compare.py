@@ -15,12 +15,15 @@ from pathlib import Path
 from cases import HERE, cases
 
 
-def encoded(spec):
+def encoded(spec, records=3):
     rows = []
     ids = []
     for actions in spec["producers"].values():
-        if [a[1] for a in actions] != ["data", "mark", "data", "data"]:
-            raise ValueError("specialized comparator needs d-m-d-d")
+        if len(actions) != records + 1 or [a[1] for a in actions] != [
+            "data",
+            "mark",
+        ] + ["data"] * (len(actions) - 2):
+            raise ValueError("expected a single mark after the first data record")
         row = []
         for a in actions:
             if a[1] == "data":

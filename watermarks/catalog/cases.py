@@ -27,7 +27,7 @@ def project(raw, destination):
         )
 
 
-def traces(source=HERE / "2025-01-01.csv"):
+def traces(source=HERE / "2025-01-01.csv", records=3):
     grouped = defaultdict(list)
     with source.open(encoding="utf-8", newline="") as fp:
         for row in csv.DictReader(fp):
@@ -39,9 +39,11 @@ def traces(source=HERE / "2025-01-01.csv"):
             )
     active = {}
     for network, events in sorted(grouped.items()):
-        if len(events) < 3:
+        if len(events) < records:
             continue
-        actions = [[name, "data", origin, 1] for _, name, origin in sorted(events)[:3]]
+        actions = [
+            [name, "data", origin, 1] for _, name, origin in sorted(events)[:records]
+        ]
         # Hypothetical update consumer: close earlier complete windows on
         # the first delivery. The archived feed contains no watermark fields.
         actions.insert(

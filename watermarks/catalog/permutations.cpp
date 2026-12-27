@@ -1,23 +1,28 @@
-// Independent exhaustive baseline for this corpus: 3 producers, 4 events each.
-// Each sends data, a mark, then two further records. All values are counts.
+// Independent exhaustive baseline for this corpus: 3 producers, 2 to 6 actions each.
+// Each sends data, a mark, then zero or more records. All values are counts.
 #include <algorithm>
 #include <array>
 #include <iostream>
 #include <string>
 
-struct Producer {
-    std::array<int, 3> end{};
+template <int N> struct Producer {
+    std::array<int, N> end{};
     int mark{};
 };
 
-int main() {
-    std::array<Producer, 3> streams{};
+template <int N> int enumerate() {
+    std::array<Producer<N>, 3> streams{};
     for (auto &s : streams) {
-        if (!(std::cin >> s.end[0] >> s.mark >> s.end[1] >> s.end[2]))
+        if (!(std::cin >> s.end[0] >> s.mark))
             return 1;
+        for (int j = 1; j < N; j++)
+            if (!(std::cin >> s.end[j]))
+                return 1;
     }
-    std::array<int, 12> order{0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2};
-    std::array<int, 9> missed{};
+    std::array<int, 3 * (N + 1)> order{};
+    for (int i = 0; i < 3 * (N + 1); i++)
+        order[i] = i / (N + 1);
+    std::array<int, N * 3> missed{};
     unsigned count = 0;
     // There is one mark per source, so no window closes before the
     // last mark arrives, and the frontier never moves again.
@@ -29,8 +34,8 @@ int main() {
             const int step = cursors[source]++;
             if (step == 1) {
                 ++marked;
-            } else if (marked == 3 && streams[source].end[step - 1] <= frontier) {
-                ++missed[3 * source + step - 1];
+            } else if (step > 1 && marked == 3 && streams[source].end[step - 1] <= frontier) {
+                ++missed[N * source + step - 1];
             }
         }
         ++count;
@@ -39,4 +44,20 @@ int main() {
     for (int x : missed)
         std::cout << ' ' << x;
     std::cout << '\n';
+
+    return 0;
+}
+int main(int argc, char **argv) {
+    std::string rows = argc == 1 ? "3" : argv[1];
+    if (rows == "1")
+        return enumerate<1>();
+    if (rows == "2")
+        return enumerate<2>();
+    if (rows == "3")
+        return enumerate<3>();
+    if (rows == "4")
+        return enumerate<4>();
+    if (rows == "5")
+        return enumerate<5>();
+    return 1;
 }
