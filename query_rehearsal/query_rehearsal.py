@@ -1,4 +1,4 @@
-"""A Smaller Rehearsal. Reduce a performance regression to its indispensable rows."""
+"""Reduce a performance regression to its indispensable rows."""
 
 import argparse
 import json

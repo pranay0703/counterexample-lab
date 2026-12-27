@@ -1,4 +1,4 @@
-# The Last Reply
+# What Held Up Checkout?
 
 Checkout waits for inventory and payment. Both services log sending their replies at tick 15. The front end resumes at tick 20. Which service held up checkout?
 

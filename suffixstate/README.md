@@ -1,4 +1,4 @@
-# Suffixstate
+# What the Snapshot Forgot
 
 **What is the smallest piece of old event history you must keep for a future read model?** Suffixstate compiles a finite projection upgrade into an executable transition table. It also prints a pair of histories that explains why a migration based on the old snapshot alone could fail.
 

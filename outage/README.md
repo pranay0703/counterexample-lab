@@ -1,4 +1,4 @@
-# Did the meter go dark?
+# Did the Meter Go Dark?
 
 Four overlapping shift reports give only rounded averages. A site is considered offline whenever the meter reads 1 or less. **Could an eight-tick outage hide in those averages?**
 

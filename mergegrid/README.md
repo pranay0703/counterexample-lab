@@ -1,4 +1,4 @@
-# mergegrid
+# Which Backports Can Ship Together?
 
 **Can two branches be safe at their tips yet unsafe to backport together?** Run one deterministic check on every pair of commits after the common base. Each pair must first pass the same check in isolation.
 
@@ -45,7 +45,7 @@ python3 deferrals.py matrix.json > plan.json
 
 With unit costs the demo needs two withdrawals. Supply `--weights costs.json` mapping **every** commit ID to a nonnegative integer. The default covers every nonpassing result. With `--observed` only known failures require coverage. Check the separate `inconclusive` list before interpreting that weaker plan.
 
-A minimum cut solves weighted bipartite vertex cover. Source-to-row and column-to-sink capacities are withdrawal costs. Every required pair has a row-to-column arc more expensive than removing everything. A minimum cut therefore removes one endpoint of every required pair. After max flow, source descendants must stay on the source side in every minimum cut, and sink ancestors must stay on the sink side. The smallest and largest such source sides both give minimum cuts. This classifies each withdrawal as forced, optional or never, even at zero cost. Optional choices can depend on each other.
+A minimum cut solves weighted bipartite vertex cover. Source-to-row and column-to-sink capacities are withdrawal costs. Every required pair has a row-to-column arc more expensive than removing everything. A minimum cut therefore removes one endpoint of every required pair. After max flow, source descendants must stay on the source side in every minimum cut, and sink ancestors must stay on the sink side. The smallest and largest such source sides both give minimum cuts. This classifies each withdrawal as forced, optional or never, even at zero cost. Optional choices can depend on each other. The objective minimizes cost alone. A zero-cost withdrawal may be optional even if the snapshot has no failures, and an optimal plan can withdraw an entire side.
 
 These are individual published **snapshots**. Dropping a commit from a branch and rebuilding descendants changes their bytes and requires new checks.
 

@@ -1,4 +1,4 @@
-# Scrapetwins
+# The Histogram After a Restart
 
 **Can the same histogram prove both a passing and a failing service-level objective?** Give Scrapetwins a finite traffic model and a menu of extra observations. It produces two indistinguishable request histories with opposite verdicts, then finds the cheapest ways to rule out *every* such pair in the model.
 

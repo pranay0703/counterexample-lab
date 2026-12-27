@@ -1,4 +1,4 @@
-# Skewproof
+# Retrying in Lockstep
 
 Two clients each finish their work alone. Put them behind one fixed-window limiter and they repeatedly retry together until one gives up. What constant delay should each add to its retry schedule if either may start a tick late?
 

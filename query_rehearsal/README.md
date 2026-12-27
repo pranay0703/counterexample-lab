@@ -1,4 +1,4 @@
-# A Smaller Rehearsal
+# Six Rows to Reproduce a Slow Query
 
 A query still returns the right rows after an index is removed. How small can its reproduction get before the performance problem disappears?
 

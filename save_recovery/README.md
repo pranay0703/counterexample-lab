@@ -1,4 +1,4 @@
-# The Last Good Save
+# Recovering a Two-Slot Save
 
 A game alternates between two save slots. The loader sees two occupied slots and a pointer. After a power loss, the pointer says **right**. Could reading right still lose an acknowledged save?
 

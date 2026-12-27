@@ -1,4 +1,4 @@
-# sumfork
+# Before You Quote the Total
 
 **Which questions do you need to ask the sender before reporting a total?** One CSV file can admit several valid interpretations. Some change the sum. Others change individual rows but cancel out. This experiment finds a minimum-cost *fixed* set of questions sufficient to settle the sum.
 

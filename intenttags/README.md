@@ -1,4 +1,4 @@
-# Intenttags
+# How Much Must Two Editors Share?
 
 Two offline collaborators see the same document. Their edit histories may
 imply different acceptable resolutions. **How many distinct metadata tags

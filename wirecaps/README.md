@@ -1,4 +1,4 @@
-# Wirecaps
+# Two Packets, One Dictionary
 
 Can one preinstalled dictionary squeeze **each** message into its frame? An average compression score can hide the one packet that no longer fits.
 

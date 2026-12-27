@@ -1,4 +1,4 @@
-# TZprobe
+# Four Calendars, Three Invitations
 
 Two workers agree on the current time. Will they expand the same recurring invitation into the same UTC instants? Find a smallest set of weekly invitations that distinguishes every distinguishable pair of time-zone database releases.
 

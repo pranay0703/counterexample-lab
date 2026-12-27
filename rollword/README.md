@@ -1,4 +1,4 @@
-# rollword
+# Two Credits, One Balance
 
 **Find the shortest sequence of successful writes that loses an acknowledgment only during a rollout.** Each candidate runs on fresh SQLite databases under three routing policies. The old and new clients must each preserve the invariant at every prefix when used alone.
 

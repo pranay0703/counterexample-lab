@@ -1,4 +1,4 @@
-# Buildbraid
+# Same Files, Different Price
 
 **Same source bytes, different price.** The example static site generator caches a page by its title. Edit the price before renaming the product and Apricots cost $7. Rename it first and the same final sources produce $4.
 
