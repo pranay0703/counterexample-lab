@@ -51,6 +51,14 @@ def verify():
             f"enumeration and {len(paired['panels'])} long panels against integer arithmetic.",
             flush=True,
         )
+    distilled = exercise("roundpanel/field/distill.py")
+    subprocess.run(
+        [PYTHON, ROOT / "benchmarks/check_panels.py"],
+        input=json.dumps(distilled).encode(),
+        env=ENV | THREADS,
+        check=True,
+        timeout=150,
+    )
     histograms = check_archive(
         "scrapetwins/lighthouse/compare.py", ("bounds", "observed"), "--pairs", "2"
     )

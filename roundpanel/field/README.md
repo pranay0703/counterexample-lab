@@ -98,3 +98,14 @@ Each branch removes every mask the chosen year covers. Memoization reuses
 the resulting smaller searches. The solver keeps all equally short answers
 and checks each against **all 58,786 masks**. This search is exponential in
 general. Its scope here is the frozen 32-year archive.
+
+The [independent audit](../../benchmarks/check_panels.py) enumerates scalar
+Python additions in reverse split order, builds a binary covering program
+from every distinct nonempty disagreement set, and asks HiGHS to prove the
+optimum with a zero relative gap. It checks each submitted solution by tree
+identity and recounts the trees admitted by each deletion. The integer
+program establishes the minimum size. The recursive search enumerates ties.
+
+```sh
+python3 distill.py | python3 ../../benchmarks/check_panels.py
+```
