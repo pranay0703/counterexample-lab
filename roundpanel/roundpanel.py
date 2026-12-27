@@ -55,6 +55,31 @@ def repairs(candidates, masks):
     ]
 
 
+def audit_probe(groups, candidates, n):
+    """Choose a trusted follow-up to distinguish possible logging errors."""
+    owners = {i: j for j, group in enumerate(groups) for i in group["tree_ids"]}
+    best = (len(groups), len(owners))
+    chosen = None
+    for x in probes(n):
+        branches = {}
+        for i, j in owners.items():
+            result = evaluate(candidates[i], x).hex()
+            branches.setdefault(result, {}).setdefault(j, []).append(i)
+        score = (
+            max(map(len, branches.values())),
+            max(sum(map(len, b.values())) for b in branches.values()),
+        )
+        if score < best:
+            best = score
+            chosen = {
+                "x": x,
+                "worst_repairs": score[0],
+                "worst_trees": score[1],
+                "by_answer": branches,
+            }
+    return chosen
+
+
 def diagnose(rows, *, repair=False):
     if not isinstance(rows, list) or not 1 <= len(rows) <= 16:
         raise ValueError("expected 1..16 records")
@@ -98,6 +123,7 @@ def diagnose(rows, *, repair=False):
         if repair:
             groups = repairs(candidates, masks)
             result["minimum_repairs"] = groups
+            result["audit_probe"] = audit_probe(groups, candidates, n)
             result["repair_trees"] = {
                 i: candidates[i] for group in groups for i in group["tree_ids"]
             }

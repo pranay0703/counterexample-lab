@@ -27,3 +27,13 @@ Run `python3 -m unittest` here for a three-way contradiction whose pairs all fit
 Use `python3 roundpanel.py panel.json --repair` to list every smallest set of row indices whose removal restores consistency. The usual conflict core answers a different question. It proves that at least one row in the core must go. Removing one member may leave a second contradiction elsewhere.
 
 Each tree determines its full set of mismatches. Any deletion that makes this tree fit must contain that set. Hence the distinct smallest mismatch sets are exactly the minimum repairs. Each comes with all trees that would fit. Repeated observations count separately. The solver never changes the file or decides which instrument actually failed. The output for an already consistent panel is unchanged.
+
+### Ask which record was wrong
+
+```sh
+python3 roundpanel.py contradiction.json --repair
+```
+
+The [four-record panel](contradiction.json) has three explanations. Discarding row 0 admits seven trees, row 2 admits three and row 3 admits two. Splitting the twelve trees six against six can leave **all three explanations** alive. The recommended audit instead splits them seven against five. Zero implicates row 0 alone. One leaves either row 2 or row 3.
+
+The audit minimizes the worst remaining number of deletion sets, breaking ties by the worst remaining tree count. Each branch of `by_answer` maps zero-based **indices into minimum_repairs** to surviving tree IDs. This assumes an accurate follow-up measurement and the minimum possible number of bad historical records. A reply absent from the map rules out those assumptions jointly. A null probe means the bounded family could improve neither objective.
