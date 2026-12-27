@@ -46,6 +46,21 @@ def verify():
         # algorithms locally, then separately attribute the archived sums.
         annual = exercise("roundpanel/field/experiment.py", "--engine", engine)
         exercise("roundpanel/field/rank_trial.py", "--engine", engine)
+        library = Path(directory) / "resident.so"
+        subprocess.run(
+            [CXX, *FLAGS, "-shared", "-fPIC", CPP / "resident.cpp", "-o", library],
+            check=True,
+            timeout=90,
+        )
+        for script in ("resident_trial", "grouped_trial"):
+            exercise(
+                f"roundpanel/field/{script}.py",
+                "--engine",
+                engine,
+                "--library",
+                library,
+                "--check",
+            )
         paired = exercise("roundpanel/field/scale.py", "--engine", engine)
         print(
             f"NOAA: {len(annual['all_years'])} local reducers checked against "
@@ -60,6 +75,10 @@ def verify():
         check=True,
         timeout=150,
     )
+    exercise("scrapetwins/lighthouse/percentiles.py", "--check")
+    exercise("watermarks/catalog/marginals.py", "--check")
+    for flags in ([], ["--hourly"]):
+        exercise("watermarks/catalog/race.py", "--check", *flags)
     histograms = check_archive(
         "scrapetwins/lighthouse/compare.py", ("bounds", "observed"), "--pairs", "2"
     )

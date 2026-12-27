@@ -43,6 +43,8 @@ def verify(folder):
     run("go", "test", "-count=1", "./...", cwd=GO)
     run("go", "vet", "./...", cwd=GO)
     run(PYTHON, GO / "crosscheck.py", schedule)
+    run(PYTHON, GO.parent / "catalog/order_statistics.py", "--engine", schedule)
+    run(PYTHON, CPP.parent / "field/test_resident.py")
     run(CXX, *FLAGS, CPP / "tests.cpp", "-o", folder / "test-trees")
     run(folder / "test-trees")
     run(PYTHON, CPP / "differential.py", "--engine", tree)
