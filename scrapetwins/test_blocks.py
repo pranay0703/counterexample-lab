@@ -108,3 +108,38 @@ class FullReports(unittest.TestCase):
         self.assertEqual(plan["buckets"], [2, 5])
         self.assertEqual(plan["scrapes"], list(range(6, 49, 6)))
         self.assertTrue(all(o["witness"] for o in plan["drop_tests"]))
+
+
+class RequiredScrapes(unittest.TestCase):
+    def test_hidden_request_proof(self):
+        from scrapetwins import schedules
+
+        spec = DEMO | {
+            "ticks": 5,
+            "max_slow": 4,
+            "reset_before": [1, 2, 4],
+            "scrapes": [2],
+            "extra_scrapes": [1, 3, 4, 5],
+        }
+        self.assertEqual(list(schedules(spec, True)), [[1, 3, 5], [1, 3, 4, 5]])
+        # At k=n-1, one unobserved tick can still flip the verdict.
+        for omitted in (1, 3, 5):
+            model = Blocks(spec)
+            times = sorted({1, 2, 3, 4, 5} - {omitted})
+            self.assertIsNotNone(model.find(times, [1, 2, 3, 6]))
+
+    def test_constant_verdict(self):
+        from scrapetwins import analyze
+
+        for spec in (DEMO | {"slow_above": 6}, DEMO | {"max_slow": 4}):
+            r = analyze(spec)
+            self.assertEqual(r, analyze(spec, engine="exhaustive"))
+            self.assertEqual(r["frontier"][0]["scrapes"], [4])
+
+    def test_nonterminal_last_scrape(self):
+        from scrapetwins import analyze
+
+        data = DEMO | {"scrapes": [2], "extra_scrapes": [1, 3]}
+        r = analyze(data)
+        self.assertFalse(r["frontier"])
+        self.assertEqual(r, analyze(data, engine="exhaustive"))

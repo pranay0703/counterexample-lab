@@ -163,6 +163,28 @@ def block_search(model):
     return search
 
 
+def schedules(spec, optimized):
+    """Every observable reset epoch must be sampled at its last tick."""
+    times = sorted(spec["extra_scrapes"])
+    if not optimized:
+        yield from subsets(times)
+        return
+    # Constant verdicts need no extra readings. Otherwise an unseen tick
+    # can carry request k+1, flipping the verdict with every other tick fixed.
+    if (
+        spec["max_slow"] >= spec["ticks"]
+        or max(spec["latencies"]) <= spec["slow_above"]
+    ):
+        yield []
+        return
+    required = {spec["ticks"], *(t - 1 for t in spec["reset_before"] if t > 1)} - set(
+        spec["scrapes"]
+    )
+    if required.issubset(times):
+        for optional in subsets([t for t in times if t not in required]):
+            yield sorted([*required, *optional])
+
+
 def analyze(spec, *, engine="blocks", stats=False):
     validate(spec, engine)
     model = Blocks(spec) if engine == "blocks" else None
@@ -174,8 +196,9 @@ def analyze(spec, *, engine="blocks", stats=False):
     all_bins = sorted(buckets + spec["extra_buckets"])
     impossible = search(all_times, all_bins, minimize=True) if witness else None
     frontier = {}
+    tried = 0
     if not impossible:
-        for times in subsets(sorted(spec["extra_scrapes"])):
+        for times in schedules(spec, model is not None):
             for bins in subsets(sorted(spec["extra_buckets"])):
                 when = sorted(scrapes + times)
                 bounds = sorted(buckets + bins)
@@ -184,6 +207,7 @@ def analyze(spec, *, engine="blocks", stats=False):
                 cost = (counters, counters * len(when))
                 if any(a <= cost[0] and b <= cost[1] for a, b in frontier):
                     continue
+                tried += 1
                 if witness and search(when, bounds):
                     continue
                 frontier = {
@@ -231,6 +255,7 @@ def analyze(spec, *, engine="blocks", stats=False):
     if stats:
         result["stats"] = {
             "engine": engine,
+            "plans_checked": tried,
             **(asdict(model.work) if model else {"materialized": result["histories"]}),
         }
     return result

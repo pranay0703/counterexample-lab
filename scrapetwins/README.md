@@ -47,7 +47,7 @@ python3 scrapetwins.py medium.json --engine blocks
 python3 scrapetwins.py stress.json --stats
 ```
 
-The first two commands return the same full report, including tie-breaking and every deletion witness. The third models 48 ticks and five possibilities per tick, or **5⁴⁸ histories**. It constructs 490 histograms across six cached interval tables. The result requires all three pre-reset readings and the extra bucket at 2. A histogram here represents a multiset of readings within one interval, not a complete history.
+The first two commands return the same full report, including tie-breaking and every deletion witness. The third models 48 ticks and five possibilities per tick, or **5⁴⁸ histories**. It constructs 490 histograms across five cached interval tables. The result requires all three pre-reset readings and the extra bucket at 2. A histogram here represents a multiset of readings within one interval, not a complete history.
 
 ### Why the compression is exact
 
@@ -56,3 +56,7 @@ The first two commands return the same full report, including tie-breaking and e
 3. Combine intervals by dynamic programming on the two running slow counts. Discard a passing prefix above the allowance and saturate the failing count at the first violation. Equal states have identical continuations. Keep the minimum total request count, breaking ties by the two prefixes. Replay each returned pair with the original counter implementation.
 
 The default `blocks` engine allows up to 64 ticks. Its limits are 40,000 histograms per interval table, 250,000 across the run, and two million local pairings plus attempted joins. Work includes the budget search and deletion checks. A long unobserved gap is cheap. A long observed interval with many allowed latencies may exhaust the budget. That produces an error, never a false guarantee.
+
+### A lower bound before the search
+
+If failure is possible, every reset period must be sampled on its last tick, including the final period. Otherwise place exactly `max_slow` slow requests anywhere among the other ticks. Switching the hidden tick from idle to slow changes the verdict without changing any sampled row. This proves the missing scrape is required even if every bucket is available. The optimized search enumerates only supersets of those mandatory readings. An always-passing model needs no extra instruments. The exhaustive reference keeps all schedules for comparison.
