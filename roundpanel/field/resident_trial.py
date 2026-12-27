@@ -53,9 +53,13 @@ def preallocate(rows, batch):
 
 def challenge(rows, targets, batch):
     """Share repeated target searches and skip a full arange + gather on row one."""
+    return match(rows, targets, preallocate(rows, batch))
+
+
+def match(rows, targets, sums):
+    """Filter already constructed root values for one independent panel."""
     import numpy as np
 
-    sums = preallocate(rows, batch)
     n = len(rows[0])
     reports, seen = {}, {}
     for name, observations in targets.items():

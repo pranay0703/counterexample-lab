@@ -71,3 +71,46 @@ exercise negative zero at full capacity, malformed dimensions, overflow
 in a rejected tree and recovery on the next call. `--check` performs the
 equivalence checks and recomputes medians and paired wins from the archive
 without a timing threshold.
+
+## Four separate eight-year questions
+
+The [earlier shared-launch result](README.md#process-reuse-and-two-year-windows)
+also changed when the NumPy controls improved. The interval solver run in
+one subprocess took 6.985 ms for all four panels. Both new NumPy paths
+finished ahead of it in all 24 rounds. Four calls into the loaded rank
+library finished ahead of both NumPy paths every time.
+
+| Complete batch of four groups | Median (ms) |
+|---|---:|
+| C++ interval solver, one shared subprocess | 6.985 |
+| NumPy, one batched evaluation and four filters | 5.525 |
+| NumPy, four separate batched evaluations and filters | 4.563 |
+| C++ ranks, four calls into the loaded library | 2.162 |
+
+The [grouped driver](grouped_trial.py) resets tree eligibility at 1990,
+1998, 2006 and 2014. The two NumPy controls use the same preallocated
+batched evaluator. A shared evaluation retains all 32 years of results
+together. Separate evaluations limit that footprint to eight years. The
+interval solver reports extra signature statistics and can find a
+different valid witness. All methods replay each witness and agree on
+all 128 counts. Both NumPy controls and the rank solver agree on the
+first witness for every group and reducer. As in the main experiment,
+the [raw samples](grouped-arm64.json) cover one round per permutation
+after a discarded warmup.
+
+Before timing, a separate integer calculation checks every one of the
+1,881,152 binary64 root values. Scaling by 2⁴⁴ puts all 384 monthly
+inputs on an exact integer grid. The verifier adds unbounded integers,
+[rounds each sum to 53 bits](../../benchmarks/integer_oracle.py) with
+ties to even and converts the final values back by scaling by 2⁻⁴⁴.
+The positive measurements stay far from underflow and overflow.
+This audit shares tree order with the floating-point implementations.
+It checks arithmetic independently and reproduces both the 32-year
+prefixes and the archived eight-year final counts.
+
+Use the same build and thread limits as above.
+
+```sh
+python3 field/grouped_trial.py --engine "$build/count" --library "$build/resident.so" --check
+nice -n 10 python3 field/grouped_trial.py --engine "$build/count" --library "$build/resident.so"
+```
