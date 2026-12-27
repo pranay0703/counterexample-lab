@@ -99,3 +99,48 @@ class PolicyTests(unittest.TestCase):
         for ticks in [[1, 1], [-1], [True], [7]]:
             with self.assertRaises(ValueError):
                 analyze(DEMO | {"available": ticks})
+
+
+class SamplingGaps(unittest.TestCase):
+    def test_ten_independent_call_or_stay_choices_reach_limit_exactly(self):
+        # Each two-edge interval must contain one stay and one push or pop.
+        spec = {
+            "ticks": 21,
+            "period": 2,
+            "root": "r",
+            "calls": {"r": ["r"]},
+            "entries": {"r": 6},
+            "samples": [["r"] * (1 + i % 2) for i in range(11)],
+        }
+        self.assertEqual(len(timelines(spec)), 1024)
+        with self.assertRaisesRegex(ValueError, "1,024"):
+            timelines(
+                spec
+                | {"ticks": 12, "entries": {"r": 4}, "period": 12, "samples": [["r"]]}
+            )
+
+    def test_rare_deep_sample_forces_exact_entry_order(self):
+        names = list("abcdefgh")
+        target = names + list("abcd")
+        spec = {
+            "ticks": 23,
+            "period": 11,
+            "root": "a",
+            "calls": {n: names for n in names},
+            "entries": {n: target.count(n) for n in names},
+            "samples": [["a"], target, ["a"]],
+        }
+        path = tuple(tuple(target[:n]) for n in [*range(1, 13), *range(11, 0, -1)])
+        self.assertEqual(timelines(spec), [path])
+        self.assertEqual(timelines(spec | {"entries": spec["entries"] | {"a": 1}}), [])
+
+    def test_crossing_between_siblings_requires_a_return(self):
+        spec = {
+            "ticks": 5,
+            "period": 1,
+            "root": "r",
+            "calls": {"r": ["a", "b"], "a": [], "b": []},
+            "entries": {"r": 1, "a": 1, "b": 1},
+            "samples": [["r"], ["r", "a"], ["r", "b"], ["r"], ["r"]],
+        }
+        self.assertEqual(timelines(spec), [])

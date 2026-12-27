@@ -50,6 +50,16 @@ def validate(spec):
     return ticks, period, graph, root
 
 
+def bridge(source, target):
+    """Fewest single-frame transitions and mandatory pushes, ignoring graph edges."""
+    common = 0
+    for left, right in zip(source, target, strict=False):
+        if left != right:
+            break
+        common += 1
+    return len(source) + len(target) - 2 * common, Counter(target[common:])
+
+
 def timelines(spec):
     """Enumerate paths, one call, return or stay per edge, ending back at root."""
     ticks, period, graph, root = validate(spec)
@@ -58,6 +68,27 @@ def timelines(spec):
     if remaining[root] < 0:
         return []
     samples = {i * period: tuple(s) for i, s in enumerate(spec["samples"])}
+    if samples.get(ticks - 1, (root,)) != (root,):
+        return []
+    samples[ticks - 1] = (root,)
+
+    # Count unavoidable future pushes between successive sampled stacks.
+    # Retaining the full common prefix spends the fewest entries per function.
+    future = Counter()
+    next_sample = {}
+    for tick in range(ticks - 2, -1, -1):
+        if tick + 1 in samples:
+            stop = tick + 1
+            target = samples[stop]
+        next_sample[tick] = (stop, target, future)
+        if tick in samples:
+            current = samples[tick]
+            distance, pushes = bridge(current, target)
+            if distance > stop - tick:
+                return []
+            future = future + pushes
+    if not future <= remaining:
+        return []
     paths = []
     history = []
     visits = 0
@@ -65,7 +96,7 @@ def timelines(spec):
     def walk(stack, calls_left):
         nonlocal visits
         visits += 1
-        if visits > 150000 or len(paths) >= 1024:
+        if visits > 150000:
             raise ValueError(
                 "timeline limit exceeded, add observations or shorten the trace"
             )
@@ -77,8 +108,15 @@ def timelines(spec):
             or samples.get(i, stack) != stack
         ):
             return
+        if i not in samples:
+            stop, target, later = next_sample[i]
+            distance, pushes = bridge(stack, target)
+            if distance > stop - i or not (pushes + later) <= remaining:
+                return
         history.append(stack)
         if i == ticks - 1:
+            if len(paths) >= 1024:
+                raise ValueError("more than 1,024 timelines, add observations")
             paths.append(tuple(history))
         else:
             walk(stack, calls_left)

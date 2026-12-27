@@ -30,10 +30,10 @@ Supply 2–24 equal-duration `ticks`, a positive integer sampling `period` no gr
 
 ## How the bound is checked
 
-A depth-first traversal spends the remaining call counts and reserves enough edges for all required returns. It prunes stacks that contradict a sample. For a fixed schedule, group the surviving paths by their observed stacks. A schedule works precisely when every group agrees on the full hot set. Search subsets by size.
+A depth-first traversal spends the remaining call counts and reserves enough edges for all required returns. To reach the next sampled stack, at best we can retain the common prefix, pop every remaining frame and push each missing one. Prune a branch if there are too few edges to do that or too few entries to supply those pushes and the mandatory pushes between later samples. Repeated frames count individually. For a fixed schedule, group the surviving paths by their observed stacks. A schedule works precisely when every group agrees on the full hot set. Search subsets by size.
 
 For adaptive sampling, the cost is zero when the hot set is already determined. Otherwise choose a tick minimizing one plus the largest child cost. A constant observation never helps. Every useful split strictly shrinks the surviving set, so memoizing by that set is sufficient. Earliest ticks win ties.
 
-The search can grow exponentially. Limit the input to 100 kB, eight functions, 150,000 traversal visits, fewer than 1,024 paths and 20,000 adaptive states. A limit error means the search was inconclusive.
+The search can grow exponentially. Limit the input to 100 kB, eight functions, 150,000 traversal visits, at most 1,024 paths and 20,000 adaptive states. A limit error means the search was inconclusive.
 
 [Call-stack sampling](https://www.cs.rice.edu/~johnmc/papers/csprof-ics05.pdf) and [an empirical study of Java profiler accuracy](https://doi.org/10.1145/3617651.3622985) motivate the measurement problem. This experiment asks which winner sets remain logically possible under exact sparse observations and how many retained frames suffice to distinguish them.
