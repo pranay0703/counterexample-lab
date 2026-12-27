@@ -68,3 +68,33 @@ Each longer panel covers four consecutive years, starting in 1990, 1994, …, 20
 For 1990–93, 51,978,852,266 trees fit the two NumPy sums, while 108,505,296,211 fit the two `math.fsum` results. A separate [integer implementation](../../benchmarks/integer_oracle.py) checked the totals, distinct final signatures and matching counts of both reducers across all eight panels. It scales the observed binary64 inputs by 2⁴⁴, yielding exact positive integers, then rounds each addition to 53 significant bits with ties to even. The scale is a power of two, so it only shifts the exponent. All possible intermediate magnitudes stay far from overflow and underflow. This verifies the arithmetic independently but shares the interval decomposition. Oracle verification and live reduction are untimed.
 
 Run `nice -n 10 python3 field/scale.py --engine "$build/count" --repeats 12` with NumPy installed, using the same compiler and thread settings as above.
+
+## How many of those years do we actually need?
+
+For the archived PyTorch outputs, just **1990, 1991, 2003 and 2005**
+rule out every fixed ordered tree. Thirteen four-year subsets suffice.
+Only 1991 and 2005 occur in all thirteen. The test is stricter for NumPy
+because it must preserve exactly the same twelve trees by identity.
+
+| Archived reducer | Smallest number of years | Equally small subsets | Years present in every minimum | Surviving trees |
+|---|---:|---:|---:|---:|
+| NumPy sum | 15 | 7 | 12 | 12 |
+| CPython sum | 8 | 2 | 7 | 0 |
+| math.fsum | 8 | 2 | 7 | 0 |
+| PyTorch sum | 4 | 13 | 2 | 0 |
+
+From this directory run `python3 distill.py --summary` with NumPy.
+Omit `--summary` to list every tied subset and see what goes wrong
+when you remove any year from the lexicographically first one.
+For each deletion the program returns the number of newly admitted trees,
+one tree in postfix notation, and its prediction and the observation in
+binary64 hexadecimal. It evaluates each example again using scalar arithmetic.
+
+The [search](distill.py) assigns each tree a 32-bit mask of years it gets
+wrong. Keep every zero-mask tree. Every other tree must be excluded by
+at least one retained year. Discard duplicate masks and masks containing
+a smaller nonempty mask, then branch on the years of one unresolved mask.
+Each branch removes every mask the chosen year covers. Memoization reuses
+the resulting smaller searches. The solver keeps all equally short answers
+and checks each against **all 58,786 masks**. This search is exponential in
+general. Its scope here is the frozen 32-year archive.

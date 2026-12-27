@@ -34,7 +34,7 @@ def ordered_tree(start, n, index):
     raise ValueError("invalid index")
 
 
-def enumerate_numpy(rows, targets):
+def tree_bits(rows):
     """Build one result column per binary tree. Equal sums remain distinct."""
     import numpy as np
 
@@ -52,7 +52,15 @@ def enumerate_numpy(rows, targets):
                 subtotal = np.add(values[i, k][:, :, None], values[k, j][:, None, :])
                 pieces.append(subtotal.reshape(m, -1))
             values[i, j] = np.concatenate(pieces, axis=1)
-    all_bits = values[0, n].view(np.uint64)
+    return values[0, n].view(np.uint64)
+
+
+def enumerate_numpy(rows, targets):
+    """Count common trees after each new observation."""
+    import numpy as np
+
+    all_bits = tree_bits(rows)
+    n = len(rows[0])
     result = {}
     for name, sums in targets.items():
         wanted = np.asarray(sums, dtype=np.float64).view(np.uint64)

@@ -53,6 +53,12 @@ def verify(panel, report):
     if not matches:
         return None
 
+    return replay_postfix(panel, tokens)
+
+
+def replay_postfix(panel, tokens):
+    """Check a single ordered tree independently of any reported multiplicity."""
+    n = len(panel[0]["x"])
     stack = []
     leaf = 0
     for token in tokens:
