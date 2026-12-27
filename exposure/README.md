@@ -20,7 +20,9 @@ For a level z and endpoint values a and b, subtraction gives the uncertainty in 
 max(0, d − (|a − z| + |b − z|) / L).
 ```
 
-A new reading y splits one gap in two. The sum of the two uncertainties is piecewise linear in y. Its maximum occurs at a feasible endpoint, at a threshold or where a clipped term reaches zero. The planner evaluates all such corners for **every real response** at each supplied candidate time. It selects the earliest time among ties. The tests compare this calculation with direct integration on a grid containing the corners.
+A new reading y splits one gap in two. The sum of the two uncertainties is piecewise linear in y. Its maximum occurs at a feasible endpoint, at a threshold or where a clipped term reaches zero. For each half-gap and level z, uncertainty as a function of y is a tent centered on z. Its radius is the half-gap duration times L minus the distance of the known endpoint from z. A nonpositive radius gives no uncertainty. For a positive radius, add weight/L to the derivative at each shoulder and subtract twice that rate at the center. Sort the events together with the two feasible endpoints, then integrate the derivative once. This accounts for **every real response** in O(k log k) rational operations per time for k weighted levels, including coincident events.
+
+The planner breaks ties in favor of the largest worst-case reply and then, between candidate times, the earliest timestamp. It reintegrates both extreme waveforms at its chosen reply and verifies the predicted width. Tests compare the sweep against direct integration on a quarter-step grid and exact fractional corners.
 
 ### Input and scope
 

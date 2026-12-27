@@ -84,3 +84,60 @@ class QueryPlanning(unittest.TestCase):
     def test_existing_timestamp_rejected(self):
         with self.assertRaises(ValueError):
             analyze(json.loads(EXAMPLE.read_text()) | {"candidates": [10]})
+
+    def test_fractional_sweep_matches_direct_waveforms(self):
+        # Test a nonuniform time series, repeated levels, overlapping shoulders
+        # and a gap whose slope saturates the constraint.
+        spec = {
+            "samples": [[0, "1/3"], [3, "1/2"], [5, "7/2"], [11, "-1/2"]],
+            "slope": "3/2",
+            "levels": [["-1/2", 2], ["2/3", "1/5"], ["2/3", 3], [3, "5/7"]],
+            "candidates": ["1/5", 2, "7/2", 4, "19/3", 8],
+        }
+        report = analyze(spec)
+        slope = Q(spec["slope"])
+        for option in report["options"]:
+            x = option["time"]
+            lo, hi = option["feasible"]
+            gap = next(
+                i
+                for i, (p, q) in enumerate(adjacent(spec["samples"]))
+                if p[0] < x < q[0]
+            )
+            probes = {lo, hi}
+            for z, _ in spec["levels"]:
+                level = Q(z)
+                probes.add(level)
+                for t, a in spec["samples"][gap : gap + 2]:
+                    r = abs(t - x) * slope - abs(Q(a) - level)
+                    probes.update([level - r, level + r])
+            values = []
+            for y in probes:
+                if lo <= y <= hi:
+                    amended = spec["samples"].copy()
+                    amended.insert(gap + 1, [str(x), str(y)])
+                    width = analyze(
+                        {
+                            "samples": amended,
+                            "slope": spec["slope"],
+                            "levels": spec["levels"],
+                        }
+                    )["width"]
+                    values.append((width, y))
+            self.assertEqual(
+                max(values),
+                (report["width"] - option["guaranteed_gain"], option["worst_reply"]),
+            )
+            self.assertGreaterEqual(option["guaranteed_gain"], 0)
+
+    def test_flat_zero_uncertainty_prefers_latest_reply_and_earliest_time(self):
+        result = analyze(
+            {
+                "samples": [[0, 0], [4, 0]],
+                "slope": 1,
+                "levels": [[10, 1]],
+                "candidates": [3, 2, 1],
+            }
+        )
+        self.assertEqual(result["recommended_time"], 1)
+        self.assertEqual([o["worst_reply"] for o in result["options"]], [1, 2, 1])
