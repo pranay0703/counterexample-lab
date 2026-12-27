@@ -1,5 +1,6 @@
 """Compare fresh process costs at five trace lengths on one fixed USGS triple."""
 
+import argparse
 import json
 import math
 import os
@@ -8,6 +9,7 @@ import statistics
 import subprocess
 import tempfile
 import time
+from itertools import permutations
 from pathlib import Path
 
 from cases import HERE, WINDOW, traces
@@ -22,17 +24,20 @@ def workload(n):
     }
 
 
-def measure(folder, go, cpp, n, repeats):
+def measure(folder, go, cpp, n, repeats, formula=None):
     spec = workload(n)
     path = folder / "case.json"
     path.write_text(json.dumps(spec))
     data, ids = encoded(spec, records=n)
     env = {**os.environ, "GOMAXPROCS": "1"}
     runs = {"go": ([go, "--losses", path], None), "cpp": ([cpp, str(n)], data)}
+    if formula:
+        runs["formula"] = ([formula, str(n)], data)
+    orders = list(permutations(runs))
     samples = {k: [] for k in runs}
     expected = None
     for i in range(repeats + 1):
-        for engine in runs if i % 2 == 0 else reversed(runs):
+        for engine in orders[i % len(orders)]:
             command, payload = runs[engine]
             start = time.perf_counter_ns()
             raw = subprocess.check_output(command, env=env, input=payload, timeout=20)
@@ -66,6 +71,14 @@ def measure(folder, go, cpp, n, repeats):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--formula",
+        action="store_true",
+        help="include specialized native counts and balance all six runner orders",
+    )
+    args = parser.parse_args()
+    repeats = 6 if args.formula else 4
     cxx = os.environ.get("CXX", "c++")
     with tempfile.TemporaryDirectory() as directory:
         folder = Path(directory)
@@ -74,6 +87,13 @@ def main():
         subprocess.run(
             [cxx, "-std=c++17", "-O3", HERE / "permutations.cpp", "-o", cpp], check=True
         )
+        formula = None
+        if args.formula:
+            formula = folder / "formula"
+            subprocess.run(
+                [cxx, "-std=c++17", "-O3", HERE / "formula.cpp", "-o", formula],
+                check=True,
+            )
         subprocess.run(
             ["go", "build", "-trimpath", "-o", go, "."],
             cwd=HERE.parent / "engine",
@@ -101,8 +121,11 @@ def main():
                             ["go", "version"], text=True
                         ).strip(),
                     },
-                    "repeats": 4,
-                    "sweep": [measure(folder, go, cpp, n, 4) for n in range(1, 6)],
+                    "repeats": repeats,
+                    "sweep": [
+                        measure(folder, go, cpp, n, repeats, formula)
+                        for n in range(1, 6)
+                    ],
                 },
                 indent=2,
             )

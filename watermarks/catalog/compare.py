@@ -16,6 +16,8 @@ from cases import HERE, cases
 
 
 def encoded(spec, records=3):
+    if set(spec) != {"ends", "producers"} or not 1 <= records <= 5:
+        raise ValueError("comparison requires three independent bounded chains")
     rows = []
     ids = []
     for actions in spec["producers"].values():
@@ -24,6 +26,8 @@ def encoded(spec, records=3):
             "mark",
         ] + ["data"] * (len(actions) - 2):
             raise ValueError("expected a single mark after the first data record")
+        if actions[1][2] not in [0, *spec["ends"]]:
+            raise ValueError("mark must align with a window boundary")
         row = []
         for a in actions:
             if a[1] == "data":

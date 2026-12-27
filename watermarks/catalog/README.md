@@ -48,7 +48,7 @@ Each of three measured rounds rotated the first runner, after one unmeasured war
 
 ### When does enumeration start to cost more?
 
-Run `nice -n 10 python3 crossover.py > sweep.json` to reproduce a separate [length sweep](crossover-macos-arm64.json). Fix the first alphabetical triple (AK, CI, HV) and extend the prefix of each observed revision history, keeping the same one-mark rule. The C++ baseline now dispatches to a fixed-size specialization per length. The eight-case measurements above predate this generalization.
+Run `nice -n 10 python3 crossover.py > sweep.json` to reproduce a separate [length sweep](crossover-macos-arm64.json). Fix the first alphabetical triple (AK, CI, HV) and extend the prefix of each network’s events sorted by latest modification time, keeping the same one-mark rule. The C++ baseline now dispatches to a fixed-size specialization per length. The eight-case measurements above predate this generalization.
 
 | Data rows per network | Legal orders | Go states | Go median | C++ median |
 |---:|---:|---:|---:|---:|
@@ -60,6 +60,20 @@ Run `nice -n 10 python3 crossover.py > sweep.json` to reproduce a separate [leng
 
 Each cell summarizes four fresh processes after one warmup, alternating order at each length. Time covers launch through output capture. The driver decodes and checks all counts outside this timer. The one-row case includes meaningful work but gives a sense of fixed startup and I/O costs. At three rows the observed ranges overlap. At four rows every C++ sample exceeded every Go sample. No startup correction is subtracted. This measures fresh processes on a warmed machine, with no attempt to evict file caches.
 
-For chains of length L including the mark, this workload has (3L)! / (L!)³ legal orders. The Go solver visits just (L+1)³ cursor triples because the cursors determine every other component of the state here. Arbitrary idle and resume patterns need not share this property. Python enumeration is omitted from this sweep.
+For chains of length L including the mark, this workload has (3L)! / (L!)³ legal orders. The Go solver visits just (L+1)³ cursor triples because the cursors determine every other component of the state here. Arbitrary idle and resume patterns need not share this property. From three through five data rows, only two Hawaii events ever drop. The increasing number of possible orders drives the extra enumeration work. Python enumeration is omitted from this sweep.
 
 There is also a faster mathematical shortcut for these particular inputs. An eligible record at zero-based position i after its own mark drops exactly when the other two streams have each taken at least two steps. Sum over their prefix lengths j and k from 2 through L. For every pair multiply the number of shuffles of lengths (i, j, k) by the shuffles of (L−1−i, L−j, L−k). The [independent count tests](test_cases.py) apply this formula to all 72 original and 45 sweep counts. This shortcut exploits the absence of extra order constraints and changing marks. The table compares general dynamic programming with native enumeration, and establishes no lower bound on the cost of this restricted query.
+
+### A stronger baseline for this exact shape
+
+The [native formula](formula.cpp) implements the shortcut using integer factorials and reuses counts across all three equal-length chains. Run `nice -n 10 python3 crossover.py --formula > native.json`. This [separate experiment](formula-macos-arm64.json) repeats both earlier runners alongside the formula. Each of six measured rounds uses a different permutation of the three runners, following one warmup. Both C++ programs use the same compiler flags, stdin layout, output format and timing boundary. The driver requires identical totals and record counts on every invocation.
+
+| Data rows per network | Native formula | Go state search | Native enumeration |
+|---:|---:|---:|---:|
+| 1 | 2.24 ms | 2.71 ms | 1.90 ms |
+| 2 | 1.58 ms | 2.31 ms | 1.57 ms |
+| 3 | 1.60 ms | 2.57 ms | 2.10 ms |
+| 4 | 1.88 ms | 3.00 ms | 11.93 ms |
+| 5 | 2.34 ms | 2.88 ms | 227.19 ms |
+
+At five rows the formula has the lowest measured median. Its cost is close to process startup. For this query alone the formula is the simpler choice. A second mark or a dependency between streams breaks its assumptions. Compare within a table because the launch costs varied between experiments.

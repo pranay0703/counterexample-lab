@@ -101,3 +101,32 @@ class Measurements(unittest.TestCase):
             for name, times in entry["samples_ns"].items():
                 self.assertEqual(len(times), raw["repeats"])
                 self.assertEqual(median(times), entry["median_ns"][name])
+
+    def test_formula_archive(self):
+        import json
+        from statistics import median
+
+        earlier = json.loads((HERE / "crossover-macos-arm64.json").read_text())
+        raw = json.loads((HERE / "formula-macos-arm64.json").read_text())
+        self.assertEqual(raw["repeats"], 6)
+        for before, after in zip(earlier["sweep"], raw["sweep"], strict=True):
+            for key in ("records_each", "schedules", "states", "dropped_orders"):
+                self.assertEqual(before[key], after[key])
+            self.assertEqual(set(after["samples_ns"]), {"cpp", "go", "formula"})
+            for method, samples in after["samples_ns"].items():
+                self.assertEqual(len(samples), 6)
+                self.assertGreater(min(samples), 0)
+                self.assertEqual(median(samples), after["median_ns"][method])
+
+    def test_only_use_comparators_within_their_model(self):
+        from compare import encoded
+        from crossover import workload
+
+        with self.assertRaises(ValueError):
+            encoded(workload(2))
+        with self.assertRaises(ValueError):
+            encoded(workload(3) | {"dependencies": [["a", "b"]]})
+        misaligned = workload(3)
+        misaligned["producers"]["ci"][1][2] += 1
+        with self.assertRaises(ValueError):
+            encoded(misaligned)
