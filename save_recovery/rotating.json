@@ -1,0 +1,16 @@
+{
+  "initial": {"left": "full", "right": "full", "pointer": "left"},
+  "readable": ["left", "right"],
+  "saves": [
+    [["right", "full"], ["pointer", "right"]],
+    [["left", "full"], ["pointer", "left"]]
+  ],
+  "barriers": [
+    {"after": 1, "flush": ["right"], "cost": 3},
+    {"after": 2, "flush": ["pointer"], "cost": 1},
+    {"after": 2, "flush": ["right", "pointer"], "cost": 2},
+    {"after": 3, "flush": ["left"], "cost": 2},
+    {"after": 4, "flush": ["pointer"], "cost": 1},
+    {"after": 4, "flush": ["left", "pointer"], "cost": 6}
+  ]
+}

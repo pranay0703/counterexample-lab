@@ -1,0 +1,176 @@
+"""Analyze crash observations and the information needed to recover a saved value."""
+
+import argparse
+import json
+from dataclasses import dataclass
+from itertools import product
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Crash:
+    visible: tuple[str, ...]
+    eligible: frozenset[str]
+    excluded_by: int
+    acknowledged: int
+    pending: int | None
+    writes: int
+    versions: tuple[int, ...]
+
+
+def names(items):
+    return (
+        isinstance(items, list)
+        and items
+        and all(isinstance(s, str) and 1 <= len(s) <= 60 for s in items)
+        and len(set(items)) == len(items)
+    )
+
+
+def validate(spec):
+    slots = spec["initial"]
+    saves = spec["saves"]
+    barriers = spec["barriers"]
+    if not isinstance(slots, dict) or not names(list(slots)) or len(slots) > 5:
+        raise ValueError("expected 1..5 named slots")
+    if not names(spec["readable"]) or not set(spec["readable"]) <= slots.keys():
+        raise ValueError("list the payload slots in readable")
+    if not isinstance(saves, list) or not 1 <= len(saves) <= 5:
+        raise ValueError("expected 1..5 saves")
+    labels = list(slots.values())
+    for save in saves:
+        if (
+            not isinstance(save, list)
+            or not save
+            or any(not isinstance(w, list) or len(w) != 2 for w in save)
+        ):
+            raise ValueError("list [slot, label] writes per save")
+        written = [w[0] for w in save]
+        if not names(written) or not set(written) <= slots.keys():
+            raise ValueError("write each known slot at most once per save")
+        labels.extend(w[1] for w in save)
+    if not all(isinstance(x, str) and 1 <= len(x) <= 60 for x in labels):
+        raise ValueError("labels must be strings of 1..60 characters")
+    count = sum(map(len, saves))
+    if count > 12 or not isinstance(barriers, list) or len(barriers) > 12:
+        raise ValueError("at most 12 writes and 12 barriers")
+    for b in barriers:
+        if type(b["after"]) is not int or not 1 <= b["after"] <= count:
+            raise ValueError("after must be a one-based write index")
+        if not names(b["flush"]) or not set(b["flush"]) <= slots.keys():
+            raise ValueError("flush must name known slots")
+        if type(b["cost"]) is not int or b["cost"] < 1:
+            raise ValueError("expected positive integer barrier costs")
+
+
+def crashes(spec):
+    """Compile each unbarriered cut once, marking which flushes exclude it."""
+    validate(spec)
+    slots = list(spec["initial"])
+    payloads = set(spec["readable"])
+    issued = {name: [(0, label)] for name, label in spec["initial"].items()}
+    required = {}
+    writes = 0
+
+    def cut(ack, pending=None):
+        # Per-slot persistence is in order. Different slots can advance independently.
+        for state in product(*issued.values()):
+            versions = tuple(v for v, _ in state)
+            visible = tuple(label for _, label in state)
+            durable = dict(zip(slots, versions, strict=True))
+            excluded = 0
+            for i, minima in required.items():
+                if any(durable[k] < v for k, v in minima.items()):
+                    excluded |= 1 << i
+            eligible = frozenset(k for k in payloads if durable[k] in (ack, pending))
+            yield Crash(visible, eligible, excluded, ack, pending, writes, versions)
+
+    yield from cut(0)
+    for generation, save in enumerate(spec["saves"], 1):
+        for slot, label in save:
+            issued[slot].append((generation, label))
+            writes += 1
+            # A crash before the optional flush completes is always possible.
+            yield from cut(generation - 1, generation)
+            for i, b in enumerate(spec["barriers"]):
+                if b["after"] == writes:
+                    required[i] = {name: issued[name][-1][0] for name in b["flush"]}
+        yield from cut(generation)
+
+
+def evidence(slots, c):
+    return {
+        "after_write": c.writes,
+        "acknowledged": c.acknowledged,
+        "pending": c.pending,
+        "durable_generations": dict(zip(slots, c.versions, strict=True)),
+        "legal_reads": sorted(c.eligible),
+    }
+
+
+def analyze(spec, worlds, selected):
+    """Intersect allowable reads for every indistinguishable observation class."""
+    slots = list(spec["initial"])
+    possible = {}
+    exemplars = {}
+    count = 0
+    for c in worlds:
+        if selected & c.excluded_by:
+            continue
+        count += 1
+        choices = possible.setdefault(c.visible, set(spec["readable"]))
+        if not choices <= c.eligible:
+            exemplars.setdefault(c.visible, []).append(c)
+            choices.intersection_update(c.eligible)
+        if not choices:
+            # Drop redundant cuts to give an inclusion-minimal conflicting family.
+            core = exemplars[c.visible]
+            for witness in core.copy():
+                if not set(spec["readable"]).intersection(
+                    *(w.eligible for w in core if w is not witness)
+                ):
+                    core.remove(witness)
+            return {
+                "conflict": {
+                    "visible": dict(zip(slots, c.visible, strict=True)),
+                    "cuts": [evidence(slots, w) for w in core],
+                }
+            }
+    return {
+        "crashes": count,
+        "decoder": [
+            {"visible": dict(zip(slots, state, strict=True)), "read": min(choices)}
+            for state, choices in sorted(possible.items())
+        ],
+    }
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("file", help="JSON scenario or demo")
+    p.add_argument(
+        "--check",
+        nargs="*",
+        type=int,
+        default=[],
+        help="selected zero-based barrier indices",
+    )
+    args = p.parse_args()
+    try:
+        path = (
+            Path(__file__).with_name("rotating.json")
+            if args.file == "demo"
+            else Path(args.file)
+        )
+        spec = json.loads(path.read_text(encoding="utf-8"))
+        worlds = list(crashes(spec))
+        if any(not 0 <= i < len(spec["barriers"]) for i in args.check):
+            raise ValueError("unknown barrier index")
+        report = analyze(spec, worlds, sum(1 << i for i in set(args.check)))
+        print(json.dumps(report, indent=2))
+    except (ValueError, TypeError, KeyError, OSError) as exc:
+        p.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()
