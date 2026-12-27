@@ -75,3 +75,35 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(r["chosen"], ())
         self.assertEqual(r["fragile_pairs"], [])
         self.assertEqual(r["indistinguishable"], [list(self.panel["releases"])])
+
+    def test_overlap_and_repeated_masks_preserve_lexicographic_optimum(self):
+        from datetime import datetime, timedelta
+        from random import Random
+
+        rng = Random(933)
+        for _ in range(30):
+            probes = []
+            for _ in range(10):
+                probe = rng.choice(self.panel["probes"])
+                start = datetime.fromisoformat(probe["start"]) - timedelta(
+                    weeks=rng.randrange(4)
+                )
+                probes.append(probe | {"start": start.isoformat(), "weeks": 5})
+            panel = self.panel | {"probes": probes}
+            for loss in (False, True):
+                self.assertEqual(
+                    fingerprint(panel, HERE, tolerate_loss=loss),
+                    fingerprint(panel, HERE, tolerate_loss=loss, reuse=False),
+                )
+
+    def test_reuse_never_crosses_release_boundary(self):
+        from unittest.mock import patch
+
+        from tzprobe import instants
+
+        panel = self.panel | {"probes": [self.panel["probes"][0]] * 8}
+        with patch("tzprobe.instants", wraps=instants) as calls:
+            self.assertEqual(
+                fingerprint(panel, HERE, tolerate_loss=True)["chosen"], (0, 1)
+            )
+        self.assertEqual(calls.call_count, 8)

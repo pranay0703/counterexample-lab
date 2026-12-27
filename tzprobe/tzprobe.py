@@ -20,7 +20,7 @@ def instants(wall, zone):
     )
 
 
-def observe(root, spec):
+def observe(root, spec, *, zones=None, expanded=None):
     name = Path(spec["zone"])
     if name.is_absolute() or ".." in name.parts:
         raise ValueError("expected a relative zone name")
@@ -28,12 +28,26 @@ def observe(root, spec):
     length = spec["weeks"]
     if type(length) is not int or not 1 <= length <= 104:
         raise ValueError("weeks must be in 1..104")
-    with (root / name).open("rb") as f:
-        zone = ZoneInfo.from_file(f)
-    return tuple(instants(wall + timedelta(weeks=i), zone) for i in range(length))
+    if wall.tzinfo is not None:
+        raise ValueError("provide naive local times without offsets")
+    zones = {} if zones is None else zones
+    expanded = {} if expanded is None else expanded
+    path = root / name
+    if path not in zones:
+        with path.open("rb") as f:
+            zones[path] = ZoneInfo.from_file(f)
+    zone = zones[path]
+
+    def lookup(when):
+        key = (zone, when)
+        if key not in expanded:
+            expanded[key] = instants(when, zone)
+        return expanded[key]
+
+    return tuple(lookup(wall + timedelta(weeks=i)) for i in range(length))
 
 
-def fingerprint(panel, base, *, tolerate_loss=False):
+def fingerprint(panel, base, *, tolerate_loss=False, reuse=True):
     roots, specs = panel["releases"], panel["probes"]
     if (
         not isinstance(roots, dict)
@@ -42,7 +56,12 @@ def fingerprint(panel, base, *, tolerate_loss=False):
         or not 1 <= len(specs) <= 18
     ):
         raise ValueError("expected 2..12 releases and 1..18 probes")
-    signatures = {v: [observe(base / d, s) for s in specs] for v, d in roots.items()}
+    # Limit reuse to this immutable panel, so replacing a TZif file between
+    # invocations never returns stale conversions.
+    options = {"expanded": {}, "zones": {}} if reuse else {}
+    signatures = {
+        v: [observe(base / d, s, **options) for s in specs] for v, d in roots.items()
+    }
     pairs = list(combinations(sorted(roots), 2))
     masks = [
         sum(
@@ -66,13 +85,21 @@ def fingerprint(panel, base, *, tolerate_loss=False):
     # A lost invitation removes all its weeks. A pair survives every
     # possible loss exactly when two distinct invitations separate it.
     uncovered = target & ~cover(range(len(specs)), redundant=True)
+    candidates = []
+    seen = {}
+    for i, mask in enumerate(masks):
+        # Distinct series with equal separation masks are interchangeable
+        # for the objective, but a loss-resistant solution may need two.
+        if not reuse or (mask and seen.get(mask, 0) < 1 + int(tolerate_loss)):
+            candidates.append(i)
+            seen[mask] = seen.get(mask, 0) + 1
     chosen = (
         None
         if tolerate_loss and uncovered
         else next(
             idx
-            for k in range(len(specs) + 1)
-            for idx in combinations(range(len(specs)), k)
+            for k in range(len(candidates) + 1)
+            for idx in combinations(candidates, k)
             if cover(idx, redundant=tolerate_loss) == target
         )
     )

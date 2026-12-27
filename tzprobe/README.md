@@ -30,3 +30,13 @@ The 16 unmodified TZif files come from [tzdata](https://pypi.org/project/tzdata/
 Use `python3 tzprobe.py demo --survive-one-loss` to require the same discrimination after **any single missing series**. Each pair distinguishable with the full panel must differ on two distinct selected invitations. A second week within the same invitation does not count. The solver tracks the masks of release pairs seen at least once and at least twice while searching in increasing cardinality.
 
 The demo returns `chosen: null`. Losing the Mexico City invitation alone makes 2022a and 2023c indistinguishable. The `fragile_pairs` list gives all three such pairs and the sole probe separating each. The tests add three overlapping invitations starting a week earlier, find a six-invitation solution and replay every possible deletion. The model assumes the missing invitation is known. It does not handle a silently incorrect answer or several series lost together. Pairs with identical signatures on the original panel remain grouped regardless of redundancy.
+
+## Overlapping weekly series
+
+Expanding a 52-week invitation and another beginning a week later now
+requires 53 distinct conversions per release and zone. The planner caches
+zone objects and conversions for one panel only. It also removes repeated
+separation masks from the search, keeping the first representative for
+ordinary identification and the first two for loss tolerance. These give
+the same coverage at the earliest input indices. Every original observation
+remains available for reporting. [Compare with the unpruned search](../benchmarks/timing/).
