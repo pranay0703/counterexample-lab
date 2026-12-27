@@ -1,0 +1,192 @@
+"""Find shortest edit permutations that break incremental build confluence."""
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from itertools import combinations, permutations
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+def valid(name):
+    if (
+        not isinstance(name, str)
+        or not name
+        or Path(name).is_absolute()
+        or any(p in ("", ".", "..") for p in name.split("/"))
+    ):
+        raise ValueError("use normalized relative file names")
+    return name
+
+
+class Experiment:
+    def __init__(self, recipe):
+        spec = json.loads(recipe.read_text(encoding="utf-8"))
+        names = spec["sources"]
+        if not isinstance(names, list) or not 1 <= len(names) <= 64:
+            raise ValueError("list 1..64 source files")
+        self.original = {valid(n): self.read(recipe.parent / n) for n in names}
+        edits = spec["edits"]
+        if (
+            not isinstance(edits, dict)
+            or not 2 <= len(edits) <= 3
+            or not edits.keys() <= self.original.keys()
+        ):
+            raise ValueError("choose 2 or 3 different source files to edit")
+        self.edits = {}
+        for name, text in edits.items():
+            if (
+                not isinstance(text, str)
+                or len(text.encode()) > 65536
+                or text.encode() == self.original[name]
+            ):
+                raise ValueError(
+                    "edits must change the source with at most 64 KiB of UTF-8"
+                )
+            self.edits[name] = text.encode()
+        self.artifact = valid(spec["artifact"])
+        if self.artifact in self.original:
+            raise ValueError("artifact is also a source")
+        cmd = spec["command"]
+        if (
+            not isinstance(cmd, list)
+            or not cmd
+            or not all(isinstance(s, str) for s in cmd)
+        ):
+            raise ValueError("command must be an argument vector")
+        self.command = [sys.executable if part == "{python}" else part for part in cmd]
+        self.builds = 0
+
+    @staticmethod
+    def read(path):
+        if not path.is_file() or path.is_symlink() or path.stat().st_size > 1048576:
+            raise ValueError(f"expected ordinary file up to 1 MiB: {path.name}")
+        return path.read_bytes()
+
+    def build(self, root, expected):
+        self.builds += 1
+        subprocess.run(
+            self.command,
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            timeout=10,
+            check=True,
+        )
+        if any(self.read(root / name) != data for name, data in expected.items()):
+            raise ValueError("build changed declared input bytes")
+        return self.read(root / self.artifact)
+
+    def run(self, order, clean):
+        expected = self.original.copy()
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            if clean:
+                expected.update((name, self.edits[name]) for name in order)
+            for name, data in expected.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            artifact = self.build(root, expected)
+            if not clean:
+                for name in order:
+                    expected[name] = self.edits[name]
+                    (root / name).write_bytes(expected[name])
+                    artifact = self.build(root, expected)
+            return artifact
+
+    def stable(self, order, clean=False):
+        first = self.run(order, clean)
+        if first != self.run(order, clean):
+            raise ValueError("unstable repeated build, no conclusion")
+        return first
+
+    def compare(self, left, right):
+        if (
+            set(left) != set(right)
+            or len(set(left)) != len(left)
+            or len(left) != len(right)
+            or left == right
+            or not set(left) <= self.edits.keys()
+        ):
+            raise ValueError("expected distinct permutations of the same edits")
+        return self.witness(left, self.stable(left), right, self.stable(right))
+
+    def witness(self, left, a, right, b):
+        if a == b:
+            raise ValueError("orders agree, no divergence reproduced")
+        clean = self.stable(sorted(left), clean=True)
+        first_difference = next(
+            (i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y),
+            min(len(a), len(b)),
+        )
+
+        def describe(data):
+            return {
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "size": len(data),
+                "equals_clean": data == clean,
+                "preview": data[:128].decode("utf-8", "replace"),
+            }
+
+        return {
+            "status": "divergence",
+            "orders": [list(left), list(right)],
+            "incremental": [describe(a), describe(b)],
+            "clean": describe(clean),
+            "first_different_byte": first_difference,
+        }
+
+    def search(self):
+        for length in range(2, len(self.edits) + 1):
+            for subset in combinations(sorted(self.edits), length):
+                baseline = self.stable(subset)
+                for other in permutations(subset):
+                    if other == subset:
+                        continue
+                    output = self.stable(other)
+                    if output != baseline:
+                        return self.witness(subset, baseline, other, output)
+        return {"status": "no_order_divergence"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("recipe", help="trusted JSON recipe or demo")
+    parser.add_argument(
+        "--replay", type=Path, help="rerun a saved order pair and compare results"
+    )
+    args = parser.parse_args()
+    try:
+        recipe = (
+            Path(__file__).with_name("fixture") / "recipe.json"
+            if args.recipe == "demo"
+            else Path(args.recipe)
+        )
+        experiment = Experiment(recipe)
+        if args.replay:
+            recorded = json.loads(args.replay.read_text())
+            actual = experiment.compare(*recorded["orders"])
+            recorded.pop("builds", None)
+            if json.dumps(actual, sort_keys=True) != json.dumps(
+                recorded, sort_keys=True
+            ):
+                raise ValueError("witness changed")
+            actual["reproduced"] = True
+        else:
+            actual = experiment.search()
+        print(json.dumps({**actual, "builds": experiment.builds}, indent=2))
+    except (
+        OSError,
+        KeyError,
+        ValueError,
+        TypeError,
+        subprocess.SubprocessError,
+    ) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

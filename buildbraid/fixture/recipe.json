@@ -1,0 +1,6 @@
+{
+  "sources": ["title.txt", "price.txt", "render.py"],
+  "edits": {"title.txt":"Apricots", "price.txt":"$7"},
+  "command": ["{python}", "render.py"],
+  "artifact":"item.html"
+}
