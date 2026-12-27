@@ -130,6 +130,76 @@ def smallest_core(matches, all_cuts):
     return []
 
 
+def tradeoffs(matches, costs, cuts):
+    """Return every nondominated repair, cheapest first, and its staleness."""
+    frontier = []
+    cheapest = None
+    for cut in reversed(cuts):
+        recopy = sorted(k for k, mask in matches.items() if not mask & (1 << cut))
+        cost = sum(costs[k] for k in recopy)
+        if cheapest is None or cost < cheapest:
+            frontier.append(
+                {
+                    "cut": cut,
+                    "commits_behind": cuts[-1] - cut,
+                    "cost": cost,
+                    "recopy": recopy,
+                }
+            )
+            cheapest = cost
+    return frontier[::-1]
+
+
+def verify(spec, report):
+    """Check an external report without sending its SQL to SQLite."""
+    trusted = analyze(spec)
+    # Re-derive the minimum conflict independently as a set-cover problem.
+    cuts = set(range(len(spec["transactions"]) + 1))
+    names = sorted(trusted["matches"])
+    incompatible = {name: cuts - set(trusted["matches"][name]) for name in names}
+
+    def covers(group):
+        return set().union(*(incompatible[name] for name in group)) == cuts
+
+    core = []
+    if covers(names):
+        core = next(
+            list(group)
+            for size in range(1, len(names) + 1)
+            for group in combinations(names, size)
+            if covers(group)
+        )
+    if core != trusted["minimum_conflict"]:
+        raise ValueError("conflict cross-check failed")
+    # Each cut is a possible exact target. Selecting a more recent cut at the
+    # same or lower cost dominates an older one, even when rows differ.
+    costs = {k: spec["tables"][k].get("cost", 1) for k in names}
+    prices = {i: sum(costs[k] for k in names if i in incompatible[k]) for i in cuts}
+    efficient = sorted(
+        (price, i)
+        for i, price in prices.items()
+        if not any(j > i and c <= price for j, c in prices.items())
+    )
+    if efficient != [(p["cost"], p["cut"]) for p in trusted["frontier"]]:
+        raise ValueError("frontier cross-check failed")
+    repair = trusted["repair"]
+    if (repair["cost"], repair["cut"]) != efficient[0]:
+        raise ValueError("selected repair is dominated")
+    if json.dumps(report, sort_keys=True, allow_nan=False) != json.dumps(
+        trusted, sort_keys=True, allow_nan=False
+    ):
+        raise ValueError("report differs from trusted replay")
+    return {
+        "status": "verified",
+        "cuts": len(cuts),
+        "efficient_repairs": len(efficient),
+        "compatible_after_omitting": {
+            k: sorted(cuts.difference(*(incompatible[x] for x in core if x != k)))
+            for k in core
+        },
+    }
+
+
 def analyze(spec):
     tables, transactions = spec["tables"], spec["transactions"]
     if not isinstance(tables, dict) or not 1 <= len(tables) <= 16:
@@ -210,6 +280,7 @@ def analyze(spec):
             name: [i for i in cuts if mask & (1 << i)] for name, mask in matches.items()
         },
         "possible_cuts": possible,
+        "frontier": tradeoffs(matches, costs, cuts),
         "minimum_conflict": []
         if possible
         else smallest_core(matches, (1 << len(cuts)) - 1),
@@ -226,6 +297,12 @@ def analyze(spec):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", help="demo or JSON file")
+    parser.add_argument(
+        "--verify",
+        type=Path,
+        metavar="REPORT",
+        help="verify a saved report against the trusted input",
+    )
     args = parser.parse_args()
     try:
         path = Path(args.input)
@@ -235,7 +312,11 @@ def main():
             if path.stat().st_size > 1_000_000:
                 raise ValueError("input exceeds 1 MB")
             spec = json.loads(path.read_text(encoding="utf-8"))
-        print(json.dumps(analyze(spec), indent=2))
+        if args.verify:
+            result = verify(spec, json.loads(args.verify.read_text(encoding="utf-8")))
+        else:
+            result = analyze(spec)
+        print(json.dumps(result, indent=2))
     except (
         ValueError,
         TypeError,

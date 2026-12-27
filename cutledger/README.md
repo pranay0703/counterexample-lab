@@ -88,3 +88,24 @@ snapshots. [RAMP transactions](https://www.bailis.org/papers/ramp-sigmod2014.pdf
 address fractured reads during operation. Cutledger asks a retrospective
 question about independently collected tables and computes an exact conflict
 and repair against a supplied history.
+
+## What does one more commit of freshness cost?
+
+The demo's `frontier` has two entries. Spend 2 to restore cut 1, or spend 3
+to restore cut 2. Cut 0 costs 9 and loses to both. Read the list from left
+to right and choose the first entry within your maximum tolerated number of
+commits behind. A backward scan retains only strictly cheaper alternatives.
+Only the chosen minimum-cost target includes executable replacement statements.
+
+```sh
+python3 cutledger.py demo > repair.json
+python3 cutledger.py demo --verify repair.json
+```
+
+The checker regenerates the plan from your trusted history. It compares the
+submitted SQL as data and executes only its own generated statements on a
+fresh in-memory export. It also recomputes dominance pairwise and finds the
+smallest group of tables whose mismatches cover all cuts. The output names
+every compatible cut after omitting each member of that conflict, restricted
+to the remaining members. These are concrete witnesses of why each member
+matters. The replay and verifier share SQLite and the same typed bag model.
