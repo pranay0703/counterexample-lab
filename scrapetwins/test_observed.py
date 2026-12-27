@@ -66,3 +66,22 @@ class ObservedTests(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 analyze({"buckets": [2], "maximum": 5, "slow_above": 2, "rows": rows})
+
+    def test_replay_requires_accurate_integer_summary(self):
+        spec = {"buckets": [], "maximum": 4, "slow_above": 2, "rows": [[2, 4]]}
+        r = analyze(spec)
+        self.assertEqual((r["min_slow"], r["max_slow"]), (0, 1))
+        for update in [
+            {"requests": 3},
+            {"requests": 2.0},
+            {"min_slow": False},
+            {"max_slow": True},
+            # Even swapping both valid witnesses must not invert the bounds.
+            {
+                "min_slow": 1,
+                "max_slow": 0,
+                "windows": [{"min": w["max"], "max": w["min"]} for w in r["windows"]],
+            },
+        ]:
+            with self.assertRaises(ValueError):
+                replay(spec, r | update)

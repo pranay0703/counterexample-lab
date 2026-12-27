@@ -30,16 +30,16 @@ Data attribution — aggregate measurements derived from [GoogleChrome/lighthous
 
 ## How much does specialization buy here?
 
-The [comparison](compare.py) times one batch of **all four captures**. Both implementations start from the same in-memory counters, with the recorded slow counts removed. Both parse the snapshots, find both extrema, construct duration histograms for each window and replay both witnesses against the counters. Every trial checks both counts against the warmup result. The comparison also checks that each held-out count lies within its corresponding bounds.
+The [comparison](compare.py) times one batch of **all four captures**. Both implementations start from the same in-memory counters, with the recorded slow counts removed. Both parse the snapshots, find both extrema, construct duration histograms for each window and replay both witnesses against the counters. The two optimizers share the parser and replay code. Replay checks the feasibility of each witness. Equality of the independently optimized bounds checks optimality across methods. Every trial checks both counts against the warmup result. The comparison also checks that each held-out count lies within its corresponding bounds.
 
 | Inversion method | Median per batch | Range over 20 trials |
 |---|---:|---:|
-| [Direct integer inequalities](../observed.py) | 0.601 ms | 0.452–0.765 ms |
-| [SciPy MILP](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.milp.html) with [HiGHS](https://highs.dev/) | 4.195 ms | 3.373–5.182 ms |
+| [Direct integer inequalities](../observed.py) | 0.440 ms | 0.417–0.700 ms |
+| [SciPy MILP](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.milp.html) with [HiGHS](https://highs.dev/) | 3.604 ms | 3.426–4.566 ms |
 
 The integer program splits the one bucket crossing the threshold, assigning a nonnegative integer count to each resulting cell. Counts must reproduce each bucket exactly. The total duration must lie between the sums at cell minima and at cell maxima. The objective counts requests in cells strictly above the threshold. A sparse block matrix combines all windows in a capture for two solver calls, one per direction. The adapter requests a zero relative MIP gap, requires successful termination and checks integrality before constructing its own witnesses from the upper endpoints.
 
-[Raw samples and environment](macos-arm64.json) come from one ARM64 Mac with CPython 3.14.5, NumPy 2.5.2, SciPy 1.18.1 and HiGHS 1.12.0. The script uses one thread, one discarded warmup per method and 20 paired trials with alternating order. File loading and imports are excluded. The **6.98× ratio of medians** includes model setup and Python interface costs. It applies only to these small observed-counter inversions. The data say little about larger models, solver internals or the separate scrape scheduling problem.
+[Raw samples and environment](macos-arm64.json) come from one ARM64 Mac with CPython 3.14.5, NumPy 2.5.2, SciPy 1.18.1 and HiGHS 1.12.0. The script uses one thread, one discarded warmup per method and 20 paired trials with alternating order. File loading and imports are excluded. The **8.19× ratio of medians** includes model setup and Python interface costs. It applies only to these small observed-counter inversions. The data say little about larger models, solver internals or the separate scrape scheduling problem.
 
 The optional benchmark requires the NumPy and SciPy versions above, including SciPy's bundled HiGHS version API. From `scrapetwins/` run the comparison offline.
 

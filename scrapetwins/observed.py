@@ -128,7 +128,12 @@ def analyze(spec):
 
 
 def replay(spec, report):
-    """Verify a pair of witnesses by rebuilding cumulative counts from scratch."""
+    """Verify feasibility and metadata on a parsed input, without proving optimality."""
+    requests = integer(report["requests"], high=10**6)
+    if requests != spec["rows"][-1][0]:
+        raise ValueError("witness has a different request count")
+    minimum = integer(report["min_slow"], high=requests)
+    integer(report["max_slow"], low=minimum, high=requests)
     for side in ("min", "max"):
         counts = [0] * len(spec["rows"][0])
         slow = 0
