@@ -73,3 +73,20 @@ class JourneyTests(unittest.TestCase):
         policy[0]["board"] = "ghost"
         with self.assertRaises(ValueError):
             replay(table, policy)
+
+    def test_every_departure_at_a_distinct_tick(self):
+        worlds = {
+            str(i): {"trips": [[str(j), "A", "B", i * 20 + j, 999] for j in range(20)]}
+            for i in range(7)
+        }
+        table = Timetable({"from": "A", "to": "B", "start": 0, "worlds": worlds})
+        result = plan(table)
+        self.assertEqual(result["worst_regret"], 0)
+        self.assertEqual(len(result["replay"]["6"]["decisions"]), 121)
+
+    def test_replay_rejects_boolean_clock(self):
+        table = Timetable(demo())
+        policy = plan(table)["policy"]
+        policy[0]["when"]["time"] = False
+        with self.assertRaisesRegex(ValueError, "missing or ambiguous"):
+            replay(table, policy)

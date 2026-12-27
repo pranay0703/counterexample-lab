@@ -29,7 +29,13 @@ def replay(table, policy):
         nodes = policy
         while stop != table.destination:
             view = observation(stop, t, table.observe(name, stop, t))
-            matches = [node for node in nodes if node["when"] == view]
+            # JSON true and false must never stand in for integer clock ticks.
+            expected = json.dumps(view, sort_keys=True)
+            matches = [
+                node
+                for node in nodes
+                if json.dumps(node["when"], sort_keys=True, allow_nan=False) == expected
+            ]
             if len(matches) != 1:
                 raise ValueError(
                     f"{name}: missing or ambiguous instruction at {stop}, {t}"
@@ -71,7 +77,11 @@ def plan(table):
     def value(group, stop, t):
         if stop == table.destination:
             return max(t - best[name]["arrival"] for name in group)
-        return max(decide(pool, stop, t) for _, pool in table.split(group, stop, t))
+        # Keep suspended generator frames off the call stack for long waits.
+        worst = 0
+        for _, pool in table.split(group, stop, t):
+            worst = max(worst, decide(pool, stop, t))
+        return worst
 
     @cache
     def decide(pool, stop, t):
@@ -80,10 +90,11 @@ def plan(table):
         board = table.board.get((pool[0], stop, t), {})
         for action in [*sorted(board), None]:
             outcomes = table.advance(pool, stop, t, action)
-            cost = max(
-                (value(following, at, time) for at, time, following in outcomes),
-                default=inf,
-            )
+            if not outcomes:
+                continue
+            cost = 0
+            for at, time, following in outcomes:
+                cost = max(cost, value(following, at, time))
             if cost < worst:
                 worst = cost
                 choices[pool, stop, t] = action
