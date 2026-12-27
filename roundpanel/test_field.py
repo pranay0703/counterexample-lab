@@ -144,3 +144,18 @@ class ExtractionTests(unittest.TestCase):
         ):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.extract(bad + self.rows[1:])
+
+
+class SinglePanelTrials(unittest.TestCase):
+    def test_four_balanced_runners(self):
+        record = json.loads((HERE / "ranks-arm64.json").read_text())
+        source = json.loads((HERE / "macos-arm64.json").read_text())
+        self.assertEqual(record["fixture_sha256"], DIGEST)
+        self.assertEqual(record["targets"], list(source["outputs_hex"]))
+        self.assertEqual(
+            set(record["samples_ns"]), {"interval", "rank", "numpy", "numpy_filter"}
+        )
+        for name, samples in record["samples_ns"].items():
+            self.assertEqual(len(samples), math.factorial(4))
+            self.assertGreater(min(samples), 0)
+            self.assertEqual(statistics.median(samples), record["median_ns"][name])

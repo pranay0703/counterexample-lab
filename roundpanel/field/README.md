@@ -109,3 +109,43 @@ program establishes the minimum size. The recursive search enumerates ties.
 ```sh
 python3 distill.py | python3 ../../benchmarks/check_panels.py
 ```
+
+## Revisiting the 32-year loss
+
+The first C++ implementation spent 25.42 ms on a single panel. Sharing
+launches across panels cannot help that query. The new [rank
+solver](../native/ranks.hpp) spends space on one array of explicit subtree
+values, then discards that row after compacting the four remaining lists
+of tree ranks. The design targets short reductions across many rows.
+
+The [follow-up trial](rank_trial.py) uses the archived binary64 outputs
+for all four reducers on the same 32 years. It adds a stronger NumPy
+baseline that filters a shrinking array of ranks to avoid processing
+already rejected trees in later comparisons. All methods reproduce every
+prefix count. The rank solver and both NumPy implementations also return
+the same first witness by rank. Each method checks its own witness.
+
+| Method | Median, ms | Range, ms |
+|---|---:|---:|
+| C++ interval map | 20.124 | 19.233–22.688 |
+| NumPy cumulative masks | 10.878 | 8.621–11.837 |
+| NumPy shrinking rank list | 5.381 | 3.174–6.061 |
+| C++ streaming ranks | 4.486 | 3.668–4.950 |
+
+Each of 24 measured rounds uses a different permutation of all four methods
+after one unmeasured warmup. C++ ranks finished ahead of the original
+NumPy baseline in 24 rounds and ahead of filtered NumPy in 16. The faster
+NumPy method has overlapping timings. The two C++ commands run in fresh
+subprocesses, paying for startup and serialization. NumPy remains in the
+driver. Constructing the observations, imports, compilation and comparing
+reports happen outside the timer. The interval command alone reports
+distinct signature counts. All comparisons include tree evaluation,
+prefix counts and replay of one witness where available.
+
+[Raw samples](ranks-arm64.json) were collected on the same Apple Silicon
+Mac using Apple Clang 21 with the build flags from the reproduction section.
+Use those thread settings and run from the roundpanel directory.
+
+```sh
+nice -n 10 python3 field/rank_trial.py --engine "$build/count"
+```
