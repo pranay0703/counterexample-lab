@@ -96,3 +96,51 @@ class BiennialTests(unittest.TestCase):
         for value in (-0.1, 0.1, 2**17):
             with self.assertRaises(ValueError):
                 on_lattice(value)
+
+
+class ExtractionTests(unittest.TestCase):
+    def setUp(self):
+        from tempfile import TemporaryDirectory
+
+        from field.station import DATA
+
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "source.csv"
+        self.rows = []
+        self.expected = DATA.read_bytes()
+        for line in self.expected.decode("ascii").splitlines()[1:]:
+            year, *months = line.split(",")
+            for month, mean in enumerate(months, 1):
+                self.rows.append(f"{year},{month},{mean},25,0.8")
+
+    def extract(self, lines):
+        from field.station import extract
+
+        self.path.write_text(
+            "# Synthetic quality fields for projection tests\nyear,month,average,ndays,sdev\n"
+            + "\n".join(lines)
+            + "\n"
+        )
+        return extract(self.path)
+
+    def test_calendar_order_and_later_updates(self):
+        self.assertEqual(
+            self.extract(["2022,1,420.20,30,0.4", *reversed(self.rows)]), self.expected
+        )
+        revised = self.extract(["1990,1,345.00,28,0.8", *self.rows[1:]])
+        self.assertNotEqual(revised, self.expected)
+
+    def test_reject_incomplete_or_low_quality_observations(self):
+        for bad in (
+            [],
+            self.rows[:1] * 2,
+            ["1990,1,350.20,0,0.9"],
+            ["1990,1,365.20,25,-1"],
+            ["1990,1,365.20,25,Infinity"],
+            ["1990,1,365.20,25,NaN"],
+            ["1990,1,NaN,25,1.0"],
+            ["1990,1,bad,25,1.0"],
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.extract(bad + self.rows[1:])

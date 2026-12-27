@@ -10,10 +10,9 @@ from pathlib import Path
 from statistics import median
 from time import perf_counter_ns
 
-from station import DIGEST, YEARS, read
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from field.station import DIGEST, YEARS, read  # noqa: E402
 from native import compare_kernels, verify  # noqa: E402
 
 

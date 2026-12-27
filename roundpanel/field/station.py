@@ -4,7 +4,7 @@ import csv
 import hashlib
 import sys
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -21,9 +21,18 @@ def extract(file):
             if y not in YEARS:
                 continue
             key = date(y, int(row["month"]), 1)
-            if key in values or int(row["ndays"]) <= 0 or Decimal(row["sdev"]) < 0:
+            try:
+                deviation = Decimal(row["sdev"])
+                value = Decimal(row["average"])
+            except InvalidOperation as exc:
+                raise ValueError(f"invalid decimal: {key}") from exc
+            if (
+                key in values
+                or int(row["ndays"]) <= 0
+                or not deviation.is_finite()
+                or deviation < 0
+            ):
                 raise ValueError(f"duplicate or interpolated month: {key}")
-            value = Decimal(row["average"])
             if not value.is_finite() or value <= 0:
                 raise ValueError(f"invalid mean: {key}")
             values[key] = value

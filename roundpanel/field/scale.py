@@ -59,7 +59,7 @@ def timed(groups, engine, repeats, exhaustive=False):
         "combined": lambda: compare_panels(groups, engine),
     }
     if exhaustive:
-        from experiment import enumerate_numpy
+        from field.experiment import enumerate_numpy
 
         runners["numpy_exhaustive"] = lambda: [enumerate_numpy(x, y) for x, y in groups]
     timings = {name: [] for name in runners}
