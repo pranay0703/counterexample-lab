@@ -107,39 +107,57 @@ def questions(items):
 
 
 def distinguish(worlds, qs):
-    pairs = [(a, b) for a, b in combinations(worlds, 2) if a["sum"] != b["sum"]]
-    masks = [
-        sum(
-            1 << i
-            for i, (a, b) in enumerate(pairs)
-            if a["answers"][j] != b["answers"][j]
-        )
-        for j in range(len(qs))
-    ]
-    full = (1 << len(pairs)) - 1
-    covered = 0
-    for mask in masks:
-        covered |= mask
-    if covered != full:
-        index = (full ^ covered).bit_length() - 1
-        return {"status": "unresolved", "witness": [w["id"] for w in pairs[index]]}
+    """Find a cheapest set of questions that separates every unequal total."""
+    # Duplicate settings can produce the same total and answer vector. They
+    # count separately in the report but constrain the cover only once.
+    conflicts = set()
+    pairs = 0
+    unresolved = None
+    for a, b in combinations(worlds, 2):
+        if a["sum"] == b["sum"]:
+            continue
+        pairs += 1
+        answers = zip(a["answers"], b["answers"], strict=True)
+        mask = sum(1 << i for i, (x, y) in enumerate(answers) if x != y)
+        if not mask:
+            unresolved = [a["id"], b["id"]]
+        conflicts.add(mask)
+    if unresolved:
+        return {"status": "unresolved", "witness": unresolved}
+
+    # For a choice from mask M, any mask containing M is automatically
+    # covered. Dropping these supersets leaves the same feasible choices.
+    essential = []
+    for mask in sorted(conflicts, key=lambda m: (m.bit_count(), m)):
+        if not any(mask & kept == kept for kept in essential):
+            essential.append(mask)
+    # Search question subsets, branching only on ways to resolve one
+    # outstanding conflict. Each subset has a unique additive cost.
+    pending = [(0, 0)]
+    seen = {0}
     best = None
-    for size in range(len(qs) + 1):
-        for indices in combinations(range(len(qs)), size):
-            key = (sum(qs[i]["cost"] for i in indices), size, indices)
-            if best is not None and key >= best:
-                continue
-            cover = 0
-            for i in indices:
-                cover |= masks[i]
-            if cover == full:
+    while pending:
+        chosen, cost = pending.pop()
+        conflict = next((m for m in essential if not m & chosen), None)
+        if conflict is None:
+            ids = tuple(i for i in range(len(qs)) if chosen >> i & 1)
+            key = cost, len(ids), ids
+            if best is None or key < best:
                 best = key
-    cost, _, chosen = best
+        elif best is None or cost < best[0]:
+            while conflict:
+                bit = conflict & -conflict
+                conflict ^= bit
+                extended = chosen | bit
+                if extended not in seen:
+                    seen.add(extended)
+                    pending.append((extended, cost + qs[bit.bit_length() - 1]["cost"]))
+    cost, _, indices = best
     return {
-        "status": "determined" if not pairs else "ask",
+        "status": "ask" if pairs else "determined",
         "cost": cost,
-        "chosen": list(chosen),
-        "different_sum_pairs": len(pairs),
+        "chosen": list(indices),
+        "different_sum_pairs": pairs,
     }
 
 

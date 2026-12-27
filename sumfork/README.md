@@ -45,8 +45,10 @@ Each question has a positive integer `cost` and either a `field` setting to conf
 
 ## Why the plan suffices
 
-Every pair of surviving pipelines with unequal totals must disagree on at least one chosen answer. Each question covers a subset of these pairs. Enumerating subsets yields the cheapest cover, breaking ties by question count and then index order. If even all questions fail, `unresolved` gives two original pipeline IDs with identical answers and different totals. A `determined` result needs no questions.
+Every pair of surviving pipelines with unequal totals must disagree on at least one chosen answer. Each question covers a subset of these pairs. For each pair form the mask of questions that separate it. A mask contained in another makes the latter redundant. Search branches on one still unresolved mask and tries each of its questions. Every sufficient extension must take at least one. The search visits each question subset at most once and prunes by positive cost. Ties use question count and then index order. If even all questions fail, `unresolved` gives two original pipeline IDs with identical answers and different totals. A `determined` result needs no questions.
 
 The guarantee is conditional on the supplied candidates and truthful answers. No probabilities are inferred. If no pipeline matches the actual responses, revise the candidate list. Costs are additive. Adaptive questioning could cost less. Limits are 1 MiB, 32 pipelines and 16 questions. The Python CSV field-size limit also applies (normally 131,072 characters per field).
 
 [Multi-hypothesis CSV parsing](https://ir.cwi.nl/pub/26416/SSDM1111.pdf) and [DuckDB's sniffer](https://duckdb.org/2023/10/27/csv-sniffer) explore potential interpretations. Here the target is the cheapest evidence for one aggregate, even when parsing remains ambiguous.
+
+See [the NOAA export comparison](../benchmarks/signals/) for an independent integer program using the same parsed answers.

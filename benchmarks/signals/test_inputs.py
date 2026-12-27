@@ -12,7 +12,7 @@ class Traces(unittest.TestCase):
         self.assertEqual((min(heights), max(heights)), (-93, 1920))
         levels = [v for _, block in inputs.water_windows() for v in block]
         self.assertEqual(levels, heights)
-        for spec, held in inputs.water_windows():
+        for spec, _held in inputs.water_windows():
             self.assertEqual(len(spec["candidates"]), 53)
             self.assertEqual(
                 set(spec["candidates"]) | {i for i, _ in spec["samples"]},

@@ -125,3 +125,35 @@ class SumTests(unittest.TestCase):
             resolve(analyze(self.data, self.spec), []),
             {"sum": "4750", "pipelines": [0]},
         )
+
+
+class PairCover(unittest.TestCase):
+    def test_subsumed_conflicts_retain_all_pairs(self):
+        worlds = [
+            {"sum": i, "answers": answers, "id": i}
+            for i, answers in enumerate(
+                [[0, 0, 0, 0], [0, 1, 1, 0], [1, 1, 1, 1], [1, 0, 0, 1]]
+            )
+        ]
+        result = distinguish(worlds, [{"cost": 1}] * 4)
+        self.assertEqual(
+            result,
+            {"status": "ask", "cost": 2, "chosen": [0, 1], "different_sum_pairs": 6},
+        )
+
+    def test_sixteen_forced_questions(self):
+        worlds = [
+            {"sum": str(i), "id": i, "answers": [i == q for q in range(16)]}
+            for i in range(17)
+        ]
+        result = distinguish(worlds, [{"cost": i + 1} for i in range(16)])
+        self.assertEqual(result["chosen"], list(range(16)))
+        self.assertEqual(result["cost"], 136)
+
+    def test_different_totals_without_questions(self):
+        worlds = [
+            {"sum": v, "id": i, "answers": []} for i, v in enumerate(("a", "b", "c"))
+        ]
+        self.assertEqual(
+            distinguish(worlds, []), {"status": "unresolved", "witness": [1, 2]}
+        )
