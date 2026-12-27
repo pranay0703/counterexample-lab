@@ -3,7 +3,7 @@ import random
 import unittest
 from collections import Counter
 
-from outage import solve
+from outage import Budget, enumerate_paths, solve, suffix_bounds
 
 
 def brute(spec):
@@ -93,3 +93,36 @@ class Contradictions(unittest.TestCase):
     def test_slope_alone_prevents_transition(self):
         r = solve(model(means=[[0, 1, 2], [1, 2, 0]]))
         self.assertEqual(r["minimum_conflict"], [0, 1])
+
+
+class ReachableMeans(unittest.TestCase):
+    def test_exact_extreme_completions(self):
+        for change in range(4):
+            table = suffix_bounds(6, 3, change)
+            for start, by_length in enumerate(table):
+                for k, bounds in enumerate(by_length):
+                    sums = [
+                        sum(values)
+                        for values in itertools.product(range(4), repeat=k)
+                        if all(
+                            abs(a - b) <= change
+                            for a, b in itertools.pairwise((start, *values))
+                        )
+                    ]
+                    self.assertEqual(bounds, (min(sums), max(sums)))
+
+    def test_incompatible_means_pruned_on_first_tick(self):
+        # Even the maximum ramp from 0 cannot reach 14 in ten ticks.
+        # Mirroring the signal tests pruning against the upper bound too.
+        for start, target in [(0, 14), (15, 1)]:
+            limit = Budget(16)
+            layer = enumerate_paths(
+                10, 15, 1, 0, [[0, 1, start], [0, 10, target]], limit
+            )
+            self.assertEqual(layer, {})
+            self.assertEqual(limit.left, 0)
+
+    def test_rounding_at_only_reachable_half(self):
+        result = solve(model(ticks=2, means=[[0, 1, 0], [0, 2, 1]]))
+        self.assertEqual(result["histories"], 1)
+        self.assertEqual(result["minimum"]["example"], [0, 1])

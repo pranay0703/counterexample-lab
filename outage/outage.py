@@ -53,7 +53,22 @@ class Budget:
             )
 
 
+def suffix_bounds(ticks, ceiling, change):
+    """Extreme sums on the next k ticks given the last reading."""
+    table = []
+    for last in range(ceiling + 1):
+        sums = [(0, 0)]
+        for k in range(1, ticks):
+            lo, hi = sums[-1]
+            sums.append(
+                (lo + max(0, last - k * change), hi + min(ceiling, last + k * change))
+            )
+        table.append(sums)
+    return table
+
+
 def enumerate_paths(ticks, ceiling, change, low, means, budget, *, track=True):
+    bounds = suffix_bounds(ticks, ceiling, change)
     # Key: last value, partial sums of active windows, trailing and peak run.
     layer = {(None, (0,) * len(means), 0, 0): Paths(1, b"", 0)}
     for t in range(ticks):
@@ -73,9 +88,10 @@ def enumerate_paths(ticks, ceiling, change, low, means, budget, *, track=True):
                     total = sums[i] + value
                     # A half rounds up. Check whether any completion can reach
                     # the interval before retaining a partial sum.
-                    if 2 * total >= (2 * m + 1) * (b - a) or 2 * (
-                        total + ceiling * (b - t - 1)
-                    ) < (2 * m - 1) * (b - a):
+                    lo, hi = bounds[value][b - t - 1]
+                    if 2 * (total + lo) >= (2 * m + 1) * (b - a) or 2 * (total + hi) < (
+                        2 * m - 1
+                    ) * (b - a):
                         break
                     updated[i] = total if t + 1 < b else 0
                 else:
