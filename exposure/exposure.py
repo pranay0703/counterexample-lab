@@ -2,7 +2,6 @@
 
 import argparse
 import json
-from collections import defaultdict
 from fractions import Fraction as Q
 from pathlib import Path
 
@@ -109,6 +108,68 @@ def summarize(points, slope, levels):
     }
 
 
+def rank_candidates(points, times, slope, levels):
+    """Return feasible endpoints, worst reply and slope-scaled gain for each time.
+
+    Input points and distinct times must be ordered. Every tent whose
+    original width is zero stays zero after a split by the triangle
+    inequality. Precompute the remaining terms once per visited gap.
+    """
+    index = 0
+    previous = -1
+    for x in times:
+        while index + 1 < len(points) and x >= points[index + 1][0]:
+            index += 1
+        if index + 1 == len(points) or x <= points[index][0]:
+            raise ValueError(
+                "each query must fall strictly between consecutive measurements"
+            )
+        if index != previous:
+            previous = index
+            t, a = points[index]
+            u, b = points[index + 1]
+            length = slope * (u - t)
+            relevant = []
+            initial = 0
+            for z, w in levels:
+                da = abs(a - z)
+                db = abs(b - z)
+                if length > da + db:
+                    initial += w * (length - da - db)
+                    relevant.append((z, w, da, db))
+        left_span = slope * (x - t)
+        right_span = length - left_span
+        low = max(a - left_span, b - right_span)
+        high = min(a + left_span, b + right_span)
+        events = [(low, 0), (high, 0)]
+        for z, w, da, db in relevant:
+            left = left_span - da
+            right = right_span - db
+            if left > 0:
+                events.append((z - left, w))
+                events.append((z, -2 * w))
+                events.append((z + left, w))
+            if right > 0:
+                events.append((z - right, w))
+                events.append((z, -2 * w))
+                events.append((z + right, w))
+        # Accumulate derivative jumps from the first shoulder. Events at
+        # the same coordinate have zero distance between them.
+        events.sort()
+        origin = events[0][0]
+        residual = derivative = remaining = 0
+        reply = low
+        for y, jump in events:
+            if y > high:
+                break
+            residual += derivative * (y - origin)
+            if y >= low and residual >= remaining:
+                remaining, reply = residual, y
+            derivative += jump
+            origin = y
+        yield x, low, high, reply, initial - remaining
+
+
 def uncertainty(d, a, b, slope, levels):
     return Q(
         sum(w * max(0, d * slope - abs(a - z) - abs(b - z)) for z, w in levels), slope
@@ -116,44 +177,12 @@ def uncertainty(d, a, b, slope, levels):
 
 
 def worst_reply(left, right, x, slope, levels):
-    """Maximize remaining uncertainty over the entire real response interval."""
-    t, a = left
-    u, b = right
-    low = max(a - slope * (x - t), b - slope * (u - x))
-    high = min(a + slope * (x - t), b + slope * (u - x))
-    # Each weighted term is a tent in y. Sum derivative jumps before
-    # integrating so coincident thresholds and shoulders contribute once.
-    # Accumulate slope times uncertainty to avoid division per event.
-    changes = defaultdict(int)
-    changes[low] = changes[high] = 0
-    for z, weight in levels:
-        rate = weight
-        for d, v in [(x - t, a), (u - x, b)]:
-            radius = slope * d - abs(v - z)
-            if radius > 0:
-                changes[z - radius] += rate
-                changes[z] -= 2 * rate
-                changes[z + radius] += rate
-
-    # Start at the first event, even if it precedes the legal interval.
-    # Outside all tents both the value and its derivative vanish.
-    previous = min(changes)
-    residual = derivative = 0
-    remaining, reply = 0, low
-    for y, jump in sorted(changes.items()):
-        if y > high:
-            break
-        residual += derivative * (y - previous)
-        if y >= low and residual >= remaining:
-            remaining, reply = residual, y
-        derivative += jump
-        previous = y
+    _, lo, hi, y, gain = next(rank_candidates([left, right], [x], slope, levels))
     return {
         "time": Q(x),
-        "feasible": [Q(low), Q(high)],
-        "worst_reply": Q(reply),
-        "guaranteed_gain": uncertainty(u - t, a, b, slope, levels)
-        - Q(remaining, slope),
+        "feasible": [Q(lo), Q(hi)],
+        "worst_reply": Q(y),
+        "guaranteed_gain": Q(gain, slope),
     }
 
 
@@ -177,16 +206,15 @@ def analyze(spec):
         times = list(map(int, times))
     else:
         scan, thresholds, speed = points, levels, slope
-    for x in times:
-        gap = next(
-            ((left, right) for left, right in adjacent(scan) if left[0] < x < right[0]),
-            None,
+    for x, lo, hi, y, gain in rank_candidates(scan, times, speed, thresholds):
+        options.append(
+            {
+                "time": Q(x),
+                "feasible": [Q(lo), Q(hi)],
+                "worst_reply": Q(y),
+                "guaranteed_gain": Q(gain, speed),
+            }
         )
-        if gap is None:
-            raise ValueError(
-                "each query must fall strictly between consecutive measurements"
-            )
-        options.append(worst_reply(*gap, x, speed, thresholds))
     best = max(options, key=lambda r: r["guaranteed_gain"])
     witness = summarize(
         sorted([*points, (best["time"], best["worst_reply"])]), slope, levels

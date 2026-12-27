@@ -183,3 +183,47 @@ class ExactSweep(unittest.TestCase):
                 row["guaranteed_gain"],
             ]:
                 self.assertIsInstance(v, Q)
+
+
+class BatchedQueries(unittest.TestCase):
+    def test_batch_matches_scalar_over_all_admissible_values(self):
+        from random import Random
+
+        from exposure import rank_candidates, uncertainty, worst_reply
+
+        rng = Random(1530)
+        for _ in range(80):
+            speed = rng.randint(1, 5)
+            points = [(0, rng.randint(-8, 8))]
+            for tick in [4, 8, 12]:
+                points.append(
+                    (tick, points[-1][1] + rng.randint(-4 * speed, 4 * speed))
+                )
+            levels = [(rng.randint(-15, 15), rng.randint(1, 5)) for _ in range(8)]
+            times = [t for t in range(1, 12) if t % 4]
+            batch = list(rank_candidates(points, times, speed, levels))
+            for t, low, high, reply, gain in batch:
+                (i, a), (j, b) = points[t // 4 : t // 4 + 2]
+                scores = [
+                    (
+                        uncertainty(t - i, a, y, speed, levels)
+                        + uncertainty(j - t, y, b, speed, levels),
+                        y,
+                    )
+                    for y in range(low, high + 1)
+                ]
+                width, answer = max(scores)
+                self.assertEqual(reply, answer)
+                self.assertEqual(
+                    gain, speed * (uncertainty(j - i, a, b, speed, levels) - width)
+                )
+                single = worst_reply((i, a), (j, b), t, speed, levels)
+                self.assertEqual(single["worst_reply"], reply)
+
+    def test_no_effective_level_picks_right_endpoint(self):
+        from exposure import rank_candidates
+
+        self.assertEqual(
+            list(rank_candidates([[1, 1], [3, 3]], [2], 1, [[100, 2]])),
+            [(2, 2, 2, 2, 0)],
+        )
