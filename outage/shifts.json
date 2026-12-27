@@ -1,0 +1,4 @@
+{
+  "ticks": 12, "ceiling": 4, "max_change": 1, "offline_at_most": 1,
+  "means": [[0,5,2],[3,9,1],[6,12,2],[0,12,2]]
+}

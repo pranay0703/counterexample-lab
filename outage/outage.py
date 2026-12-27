@@ -1,0 +1,139 @@
+"""Reconstruct outage duration from overlapping rounded reports."""
+
+import argparse
+import json
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+
+EXAMPLE = Path(__file__).with_name("shifts.json")
+
+
+def integer(value, minimum, maximum):
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(f"expected an integer within {minimum}..{maximum}")
+    return value
+
+
+def parse(spec):
+    ticks = integer(spec["ticks"], 1, 64)
+    ceiling = integer(spec["ceiling"], 1, 15)
+    change = integer(spec["max_change"], 0, ceiling)
+    low = integer(spec["offline_at_most"], 0, ceiling)
+    means = spec["means"]
+    if not isinstance(means, list) or len(means) > 10:
+        raise ValueError("expected a list of at most ten means")
+    for report in means:
+        if not isinstance(report, list) or len(report) != 3:
+            raise ValueError("each mean needs [start,stop,value]")
+        a, b, m = report
+        integer(a, 0, ticks - 1)
+        integer(b, a + 1, ticks)
+        integer(m, 0, ceiling)
+    return ticks, ceiling, change, low, means
+
+
+@dataclass
+class Paths:
+    count: int
+    example: bytes
+    starts: int  # union of start ticks for runs tying the longest duration
+
+
+@dataclass
+class Budget:
+    left: int = 2_000_000
+
+    def charge(self, n):
+        self.left -= n
+        if self.left < 0:
+            raise ValueError(
+                "transition budget exceeded, reduce the horizon or number of windows"
+            )
+
+
+def enumerate_paths(ticks, ceiling, change, low, means, budget):
+    # Key: last value, partial sums of active windows, trailing and peak run.
+    layer = {(None, (0,) * len(means), 0, 0): Paths(1, b"", 0)}
+    for t in range(ticks):
+        active = [i for i, (a, b, _) in enumerate(means) if a <= t < b]
+        following = {}
+        for (prev, sums, tail, peak), paths in layer.items():
+            values = (
+                range(ceiling + 1)
+                if prev is None
+                else range(max(0, prev - change), min(ceiling, prev + change) + 1)
+            )
+            budget.charge(len(values))
+            for value in values:
+                updated = list(sums)
+                for i in active:
+                    a, b, m = means[i]
+                    total = sums[i] + value
+                    # A half rounds up. Check whether any completion can reach
+                    # the interval before retaining a partial sum.
+                    if 2 * total >= (2 * m + 1) * (b - a) or 2 * (
+                        total + ceiling * (b - t - 1)
+                    ) < (2 * m - 1) * (b - a):
+                        break
+                    updated[i] = total if t + 1 < b else 0
+                else:
+                    run = tail + 1 if value <= low else 0
+                    key = (value, tuple(updated), run, max(peak, run))
+                    starts = paths.starts if run <= peak else 0
+                    if run and run >= peak:
+                        starts |= 1 << (t + 1 - run)
+                    if key in following:
+                        following[key].count += paths.count
+                        following[key].starts |= starts
+                    else:
+                        if len(following) >= 50_000:
+                            raise ValueError(
+                                "state budget exceeded, simplify the reports"
+                            )
+                        following[key] = Paths(
+                            paths.count, paths.example + bytes([value]), starts
+                        )
+        layer = following
+        if not layer:
+            break
+    return layer
+
+
+def solve(spec):
+    args = parse(spec)
+    layer = enumerate_paths(*args, Budget())
+    if not layer:
+        return {"histories": 0}
+    counts = defaultdict(int)
+    starts = defaultdict(int)
+    examples = {}
+    for (_, _, _, peak), paths in layer.items():
+        counts[peak] += paths.count
+        starts[peak] |= paths.starts
+        examples[peak] = paths.example
+
+    def describe(peak):
+        return {
+            "ticks": peak,
+            "example": list(examples[peak]),
+            "possible_starts": [i for i in range(args[0]) if starts[peak] >> i & 1],
+        }
+
+    return {
+        "histories": sum(counts.values()),
+        "by_longest_run": dict(sorted(counts.items())),
+        "minimum": describe(min(counts)),
+        "maximum": describe(max(counts)),
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", help="demo or JSON file")
+    arg = parser.parse_args().input
+    try:
+        data = json.loads((EXAMPLE if arg == "demo" else Path(arg)).read_text())
+        print(json.dumps(solve(data), indent=2))
+    except (TypeError, ValueError, KeyError, OSError) as exc:
+        parser.error(str(exc))
