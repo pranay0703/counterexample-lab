@@ -3,7 +3,7 @@ import unittest
 from itertools import product
 from pathlib import Path
 
-from stack_samples import ambiguity, timelines, winners
+from stack_samples import ambiguity, analyze, timelines, winners
 
 DEMO = json.loads(Path(__file__).with_name("profile.json").read_text())
 
@@ -61,3 +61,41 @@ class InferenceTests(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 timelines(DEMO | bad)
+
+
+class PolicyTests(unittest.TestCase):
+    def test_every_path(self):
+        result = analyze(DEMO)
+        self.assertEqual(result["fixed"], (1, 2, 4, 5))
+        self.assertEqual(result["adaptive_depth"], 3)
+        for path in timelines(DEMO):
+            node = result["policy"]
+            used = []
+            while "tick" in node:
+                t = node["tick"]
+                self.assertNotIn(t, used)
+                used.append(t)
+                node = next(
+                    b["then"] for b in node["branches"] if b["stack"] == path[t]
+                )
+            self.assertLessEqual(len(used), 3)
+            self.assertEqual(node["hot"], winners(path))
+
+    def test_each_fixed_tick_needed(self):
+        for drop in DEMO["available"]:
+            kept = [t for t in DEMO["available"] if t != drop]
+            a, b = analyze(DEMO | {"available": kept})["impossible"]
+            self.assertNotEqual(a["hot"], b["hot"])
+            for t in kept:
+                self.assertEqual(a["stacks"][t], b["stacks"][t])
+
+    def test_no_probe_required(self):
+        observed = [list(s) for s in timelines(DEMO)[0]]
+        result = analyze(DEMO | {"period": 1, "samples": observed, "available": []})
+        self.assertEqual(result["adaptive_depth"], 0)
+        self.assertEqual(result["fixed"], ())
+
+    def test_malformed_ticks(self):
+        for ticks in [[1, 1], [-1], [True], [7]]:
+            with self.assertRaises(ValueError):
+                analyze(DEMO | {"available": ticks})

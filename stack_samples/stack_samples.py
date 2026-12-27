@@ -1,6 +1,11 @@
 """Which function ran the most ticks between stack samples?"""
 
+import argparse
+import json
 from collections import Counter
+from functools import cache
+from itertools import combinations
+from pathlib import Path
 
 
 def validate(spec):
@@ -114,3 +119,99 @@ def ambiguity(paths):
         "hot_sets": keys,
         "witnesses": [witness(first[k]) for k in keys[:2]],
     }
+
+
+def plan(paths, probes):
+    labels = list(map(winners, paths))
+
+    def collision(ticks):
+        first = {}
+        for i, path in enumerate(paths):
+            key = tuple(path[t] for t in ticks)
+            j = first.setdefault(key, i)
+            if labels[i] != labels[j]:
+                return [witness(paths[j]), witness(path)]
+        return None
+
+    twins = collision(probes)
+    if twins:
+        return {"impossible": twins}
+
+    fixed = next(
+        subset
+        for k in range(len(probes) + 1)
+        for subset in combinations(probes, k)
+        if collision(subset) is None
+    )
+    # A tick already asked is constant in its descendants. Dropping all
+    # constant ticks makes the set of surviving timelines a complete state.
+    choices = {}
+
+    @cache
+    def depth(ids):
+        if depth.cache_info().misses > 20000:
+            raise ValueError("adaptive search exceeded 20,000 states")
+        if all(labels[i] == labels[ids[0]] for i in ids):
+            return 0
+        best = len(probes) + 1
+        for tick in probes:
+            children = {}
+            for i in ids:
+                children.setdefault(paths[i][tick], []).append(i)
+            if len(children) == 1:
+                continue
+            cost = 1 + max(depth(tuple(group)) for group in children.values())
+            if cost < best:
+                best = cost
+                choices[ids] = tick
+                if best == 1:
+                    break
+        return best
+
+    def tree(ids):
+        if not depth(ids):
+            return {"hot": labels[ids[0]]}
+        tick = choices[ids]
+        groups = {}
+        for i in ids:
+            groups.setdefault(paths[i][tick], []).append(i)
+        return {
+            "tick": tick,
+            "branches": [
+                {"stack": stack, "then": tree(tuple(group))}
+                for stack, group in sorted(groups.items())
+            ],
+        }
+
+    root = tuple(range(len(paths)))
+    return {"fixed": fixed, "adaptive_depth": depth(root), "policy": tree(root)}
+
+
+def analyze(spec):
+    paths = timelines(spec)
+    probes = spec["available"]
+    if (
+        not isinstance(probes, list)
+        or len(probes) > 10
+        or any(type(t) is not int or not 0 <= t < spec["ticks"] for t in probes)
+        or len(set(probes)) != len(probes)
+    ):
+        raise ValueError("provide up to ten different zero-based ticks")
+    if not paths:
+        return {"status": "inconsistent"}
+    return {"status": "feasible", **ambiguity(paths), **plan(paths, sorted(probes))}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("profile", help="JSON profile file or demo")
+    arg = parser.parse_args().profile
+    try:
+        file = Path(__file__).with_name("profile.json") if arg == "demo" else Path(arg)
+        if file.stat().st_size > 100000:
+            raise ValueError("profile exceeds 100 kB")
+        print(
+            json.dumps(analyze(json.loads(file.read_text(encoding="utf-8"))), indent=2)
+        )
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        parser.error(str(exc))
