@@ -34,3 +34,7 @@ The planner looks for a pair of feasible worlds with identical readings and diff
 The input is capped at 100 kB, eight clocks, 8,192 candidate alignments, 64 events, 128 transit constraints and 12 probes. The technique applies to a single all-of join with specified transit times. It cannot infer arbitrary clock drift, network variability, service blame or critical paths across an entire system.
 
 [CRISP](https://www.uber.com/in/en/blog/crisp-critical-path-analysis-for-microservice-architectures/) analyzes critical paths in microservices. [VAIF](https://raja.cs.tufts.edu/assets/pdf/toslali2021_paper.pdf) studies instrumentation selection. This experiment asks for the cheapest fixed measurements that identify a possibly tied final prerequisite under every feasible clock alignment.
+
+## Replay an alignment
+
+Pass the trace and the `corrections` dictionary from a reported example to `reconstruct(spec, corrections)`. A vector with a missing, extra, noninteger or out-of-domain coordinate raises `ValueError`, even if the computed durations look plausible. An in-domain vector inconsistent with the travel or wake evidence returns `None`. Otherwise the returned arrivals, wake delay and last replies can be compared directly with the example. As a cross-check, the tests shift each host's local epoch while translating its correction range in the opposite direction. This leaves all feasible arrivals and the decoder unchanged.

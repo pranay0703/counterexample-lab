@@ -73,6 +73,17 @@ def validate(spec):
 
 def reconstruct(spec, corrections):
     """Replay a correction vector against transit and scheduler evidence."""
+    clocks = spec["clocks"]
+    if not isinstance(corrections, dict) or corrections.keys() != clocks.keys():
+        raise ValueError("supply one correction per clock")
+    for name, (lo, hi) in clocks.items():
+        if not lo <= integer(corrections[name]) <= hi:
+            raise ValueError(f"out-of-range correction for {name}")
+    return _evaluate(spec, corrections)
+
+
+def _evaluate(spec, corrections):
+    """Evaluate a complete vector already checked against the clock domains."""
     times = {
         event: local + corrections[clock]
         for event, (clock, local) in spec["events"].items()
@@ -96,7 +107,7 @@ def reconstruct(spec, corrections):
 def worlds(spec):
     intervals = validate(spec)
     for vector in product(*(range(lo, hi + 1) for lo, hi in intervals)):
-        world = reconstruct(spec, dict(zip(spec["clocks"], vector, strict=True)))
+        world = _evaluate(spec, dict(zip(spec["clocks"], vector, strict=True)))
         if world is not None:
             yield world
 

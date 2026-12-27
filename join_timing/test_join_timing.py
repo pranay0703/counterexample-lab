@@ -29,6 +29,42 @@ class ClockTests(unittest.TestCase):
         for w in worlds(DEMO):
             self.assertEqual(reconstruct(DEMO, w["corrections"]), w)
 
+    def test_replay_rejects_out_of_domain_coordinates(self):
+        # Uniformly shifting every clock leaves all differences intact.
+        # The reference clock still makes this an illegal certificate.
+        valid = {"front": 0, "stock": 0, "card": 0}
+        for invalid in (
+            dict.fromkeys(valid, 1),
+            valid | {"stock": False},
+            valid | {"card": 0.0},
+            valid | {"other": 1},
+            {"front": 0},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                reconstruct(DEMO, invalid)
+        # Inside the domains, inconsistent transit evidence is a normal miss.
+        self.assertIsNone(reconstruct(DEMO, valid | {"card": 2}))
+
+    def test_local_epoch_is_irrelevant(self):
+        shifts = {"front": 0, "stock": -7, "card": 98}
+        spec = DEMO | {
+            "events": {
+                name: [host, t + shifts[host]]
+                for name, (host, t) in DEMO["events"].items()
+            },
+            "clocks": {
+                host: [t - shifts[host] for t in interval]
+                for host, interval in DEMO["clocks"].items()
+            },
+        }
+        for a, b in zip(worlds(DEMO), worlds(spec), strict=True):
+            self.assertEqual(a["arrivals"], b["arrivals"])
+            self.assertEqual(a["last"], b["last"])
+            self.assertEqual(readings(DEMO, a), readings(spec, b))
+        before, after = analyze(DEMO), analyze(spec)
+        for key in ("assignments", "cost", "chosen", "decode"):
+            self.assertEqual(before[key], after[key])
+
     def test_tie(self):
         spec = DEMO | {"clocks": dict.fromkeys(DEMO["clocks"], [0, 0])}
         self.assertEqual(next(worlds(spec))["last"], ("card_sent", "stock_sent"))
