@@ -98,8 +98,21 @@ inline void validate(const std::vector<Observation>& panel) {
 
 }  // namespace detail
 
-inline Report count(const std::vector<Observation>& panel, Limits limits = {}) {
+// Reuse every interval when several kernels processed the same input rows.
+// The first report matches panel.sum. Additional targets are indexed by row.
+inline std::vector<Report> count_many(const std::vector<Observation>& panel,
+                                     const std::vector<std::vector<double>>& alternatives,
+                                     Limits limits = {}) {
     detail::validate(panel);
+    if (alternatives.size() > 31)
+        throw std::invalid_argument("expected at most 31 additional targets");
+    for (const auto& sums : alternatives) {
+        if (sums.size() != panel.size())
+            throw std::invalid_argument("one target per row required");
+        for (double v : sums)
+            if (!std::isfinite(v))
+                throw std::invalid_argument("nonfinite target");
+    }
     const auto n = panel.front().x.size();
     Report report;
     // Cells cover inclusive intervals. Maps keep node addresses stable, and
@@ -151,13 +164,20 @@ inline Report count(const std::vector<Observation>& panel, Limits limits = {}) {
     report.root_signatures = root.size();
     for (const auto& entry : root)
         detail::accumulate(report.searched, entry.second.count);
-    for (std::size_t r = 0; r < panel.size(); ++r)
-        signature[r] = bits(panel[r].sum);
-    if (auto match = root.find(signature); match != root.end()) {
-        report.compatible_count = match->second.count;
-        detail::expand(match->second, report.postfix);
+    std::vector<Report> results(1 + alternatives.size(), report);
+    for (std::size_t k = 0; k < results.size(); ++k) {
+        for (std::size_t r = 0; r < panel.size(); ++r)
+            signature[r] = bits(k == 0 ? panel[r].sum : alternatives[k - 1][r]);
+        if (auto match = root.find(signature); match != root.end()) {
+            results[k].compatible_count = match->second.count;
+            detail::expand(match->second, results[k].postfix);
+        }
     }
-    return report;
+    return results;
+}
+
+inline Report count(const std::vector<Observation>& panel, Limits limits = {}) {
+    return count_many(panel, {}, limits).front();
 }
 
 }  // namespace sums

@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from native import count  # noqa: E402
+from native import compare_kernels, count  # noqa: E402
 
 from roundpanel import evaluate, trees  # noqa: E402
 
@@ -94,6 +94,19 @@ def main(engine):
     )
     for panel in panels:
         compare(engine, panel)
+    for panel in panels:
+        original = [row["sum"] for row in panel]
+        targets = {
+            "first": original,
+            "second": [-x for x in original],
+            "duplicate": original,
+        }
+        batch = compare_kernels([row["x"] for row in panel], targets, engine)
+        for name, values in targets.items():
+            comparison = [
+                dict(row, sum=y) for row, y in zip(panel, values, strict=True)
+            ]
+            check(batch[name] == count(comparison, engine), "batch/singleton mismatch")
     analytic(engine)
     reject_bad_inputs(engine)
     stress = json.loads((ROOT / "stress.json").read_text())

@@ -28,26 +28,50 @@ std::vector<sums::Observation> input() {
             row.x.push_back(sums::value(read_number()));
         row.sum = sums::value(read_number());
     }
-    std::cin >> std::ws;
-    if (!std::cin.eof())
-        throw std::invalid_argument("extra input after the panel");
     return panel;
+}
+
+void emit(const sums::Report& r) {
+    std::cout << "{\"searched\":" << r.searched
+              << ",\"compatible_count\":" << r.compatible_count
+              << ",\"states\":" << r.states
+              << ",\"combinations\":" << r.combinations
+              << ",\"root_signatures\":" << r.root_signatures
+              << ",\"postfix\":[";
+    for (std::size_t i = 0; i < r.postfix.size(); ++i)
+        std::cout << (i ? "," : "") << r.postfix[i];
+    std::cout << "]}";
 }
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
-        const auto r = sums::count(input());
-        std::cout << "{\"searched\":" << r.searched
-                  << ",\"compatible_count\":" << r.compatible_count
-                  << ",\"states\":" << r.states
-                  << ",\"combinations\":" << r.combinations
-                  << ",\"root_signatures\":" << r.root_signatures
-                  << ",\"postfix\":[";
-        for (std::size_t i = 0; i < r.postfix.size(); ++i)
-            std::cout << (i ? "," : "") << r.postfix[i];
-        std::cout << "]}\n";
+        const bool batch = argc == 2 && std::string(argv[1]) == "--batch";
+        if (argc != 1 && !batch)
+            throw std::invalid_argument("usage: count [--batch]");
+        const auto panel = input();
+        int extra = 0;
+        if (batch && (!(std::cin >> extra) || extra < 0 || extra > 31))
+            throw std::invalid_argument("expected 0..31 additional targets");
+        std::vector<std::vector<double>> targets(extra);
+        for (auto& row : targets)
+            for (std::size_t j = 0; j < panel.size(); ++j)
+                row.push_back(sums::value(read_number()));
+        std::cin >> std::ws;
+        if (!std::cin.eof())
+            throw std::invalid_argument("extra input after the panel");
+        const auto results = sums::count_many(panel, targets);
+        if (batch)
+            std::cout << '[';
+        for (std::size_t i = 0; i < results.size(); ++i) {
+            if (i)
+                std::cout << ',';
+            emit(results[i]);
+        }
+        if (batch)
+            std::cout << ']';
+        std::cout << '\n';
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

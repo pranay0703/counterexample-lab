@@ -48,6 +48,24 @@ int main() {
     for (const auto& row : demo)
         replay(result, row);
 
+    const auto multiple = sums::count_many(demo, {{0, 15}, {3, 15}, {3, 17}});
+    check(multiple.size() == 4);
+    for (std::size_t i = 0; i < multiple.size(); ++i) {
+        auto same = demo;
+        if (i == 1)
+            same[0].sum = 0;
+        if (i == 3)
+            same[1].sum = 17;
+        const auto single = sums::count(same);
+        check(multiple[i].compatible_count == single.compatible_count);
+        check(multiple[i].postfix == single.postfix);
+        check(multiple[i].combinations == result.combinations);
+    }
+    rejects<std::invalid_argument>([&] { sums::count_many(demo, {{2}}); });
+    rejects<std::invalid_argument>([&] { sums::count_many(demo, {{2, NAN}}); });
+    const auto signed_zero = sums::count_many({{{-0.0, -0.0}, 0.0}}, {{-0.0}});
+    check(signed_zero[0].compatible_count == 0 && signed_zero[1].compatible_count == 1);
+
     // Each individual row has a solution but requires a different root split.
     const sums::Observation left{{h, -h, 1}, 1}, right{{1, h, -h}, 1};
     check(sums::count({left}).compatible_count == 1);

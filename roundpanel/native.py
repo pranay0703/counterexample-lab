@@ -65,6 +65,35 @@ def verify(panel, report):
     return stack[0]
 
 
+def compare_kernels(inputs, targets, engine):
+    """Count every target vector on one shared panel and replay each witness."""
+    if not isinstance(targets, dict) or not 1 <= len(targets) <= 32:
+        raise ValueError("expected 1..32 named targets")
+    if not isinstance(inputs, list) or not 1 <= len(inputs) <= 16:
+        raise ValueError("expected 1..16 input vectors")
+    panels = {}
+    for key, vector in targets.items():
+        if not isinstance(key, str) or not key or not isinstance(vector, list):
+            raise ValueError("expected nonempty kernel names with arrays of sums")
+        panels[key] = [
+            {"x": x, "sum": number(y)} for x, y in zip(inputs, vector, strict=True)
+        ]
+    first, *extra = panels.values()
+    payload = encode(first) + str(len(extra)) + "\n"
+    for rows in extra:
+        payload += " ".join(struct.pack(">d", r["sum"]).hex() for r in rows) + "\n"
+    result = subprocess.run(
+        [engine, "--batch"], input=payload, capture_output=True, text=True, timeout=30
+    )
+    if result.returncode:
+        raise ValueError(result.stderr.strip() or "interval counter failed")
+    reports = dict(zip(panels, json.loads(result.stdout), strict=True))
+    for name, report in reports.items():
+        report["witness"] = verify(panels[name], report)
+        del report["postfix"]
+    return reports
+
+
 def count(panel, engine):
     result = subprocess.run(
         [engine], input=encode(panel), capture_output=True, text=True, timeout=30
@@ -83,6 +112,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--engine", type=Path, required=True, help="trusted compiled count executable"
     )
+    parser.add_argument(
+        "--batch",
+        action="store_true",
+        help="read an object with inputs and named targets",
+    )
     args = parser.parse_args()
     try:
         if args.panel == "demo":
@@ -92,7 +126,12 @@ if __name__ == "__main__":
             if path.stat().st_size > 131072:
                 raise ValueError("panel exceeds 128 KiB")
             data = json.loads(path.read_text(encoding="utf-8"))
-        print(json.dumps(count(data, args.engine.resolve()), indent=2))
+        result = (
+            compare_kernels(data["inputs"], data["targets"], args.engine.resolve())
+            if args.batch
+            else count(data, args.engine.resolve())
+        )
+        print(json.dumps(result, indent=2))
     except (
         ValueError,
         TypeError,

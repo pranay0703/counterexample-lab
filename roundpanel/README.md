@@ -74,3 +74,14 @@ The differential suite compares all matching counts and root signature counts ag
 Use IEEE binary64 round-to-nearest with ties to even, gradual underflow and no reassociation. The engine rejects the **entire panel** if any explored sum overflows, including a tree that would otherwise be ruled out. The Python enumerator permits overflow in intermediate sums, so use only finite intermediates for comparisons. Count arithmetic is checked. Catalan(36) fits an unsigned 64-bit integer and Catalan(37) does not.
 
 Compression depends on the data. Distinct signatures can grow exponentially. The solver stops with an error at more than 100,000 signatures summed across all cells, or more than 2,000,000 combinations. The JSON adapter permits 128 KiB and limits the subprocess to 30 seconds. An error gives no compatibility verdict.
+
+## Comparing archived kernels on the same vectors
+
+If several systems processed the same input rows, compute every interval just once. The batch adapter accepts up to 32 target vectors. Each is a list of observed sums, one per input row. After building the executable above, save the following as `kernels.json`.
+
+```json
+{"inputs":[[10000000000000000,-10000000000000000,1],[1,2,3]],
+ "targets":{"left":[1,6],"right":[0,6],"impossible":[2,6]}}
+```
+
+Run `python3 native.py --batch --engine "$build/count" kernels.json`. Each of the first two targets admits one distinct tree. The last has none. Each report repeats the shared work counters, so do not add those counters across targets. The adapter validates every nonempty target's representative tree independently. A kernel's outputs may fit an ordered tree by coincidence. The actual reduction algorithm remains unknown.
