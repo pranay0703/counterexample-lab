@@ -37,3 +37,40 @@ python3 roundpanel.py contradiction.json --repair
 The [four-record panel](contradiction.json) has three explanations. Discarding row 0 admits seven trees, row 2 admits three and row 3 admits two. Splitting the twelve trees six against six can leave **all three explanations** alive. The recommended audit instead splits them seven against five. Zero implicates row 0 alone. One leaves either row 2 or row 3.
 
 The audit minimizes the worst remaining number of deletion sets, breaking ties by the worst remaining tree count. Each branch of `by_answer` maps zero-based **indices into minimum_repairs** to surviving tree IDs. This assumes an accurate follow-up measurement and the minimum possible number of bad historical records. A reply absent from the map rules out those assumptions jointly. A null probe means the bounded family could improve neither objective.
+
+## Count larger panels with C++17
+
+The optional [interval engine](native/intervals.hpp) handles **2–37 columns** and up to 16 observations. It answers a narrower question than the Python enumerator. How many ordered addition trees explain every recorded sum, and can we replay one? Use the original command for tree-by-tree inspection, conflict cores, repair sets and next-probe design at widths up to eight.
+
+From this directory, compile with a C++17 compiler using ordinary binary64 arithmetic. The adapter takes the path to a trusted executable. No third-party libraries are needed.
+
+```sh
+build=$(mktemp -d)
+c++ -std=c++17 -O2 -fno-fast-math native/count.cpp -o "$build/count"
+python3 native.py --engine "$build/count" small.json
+python3 native.py --engine "$build/count" stress.json
+c++ -std=c++17 -O2 -fno-fast-math native/tests.cpp -o "$build/tests"
+"$build/tests"
+python3 native/differential.py --engine "$build/count"
+```
+
+| Controlled fixture | Ordered trees represented | Compatible trees | Distinct root signatures | Stored interval signatures | Child pairs combined |
+|---|---:|---:|---:|---:|---:|
+| [4 rows × 8 columns](small.json) | 429 | 4 | 103 | 370 | 527 |
+| [2 rows × 37 columns](stress.json) | 11,959,798,385,860,453,492 | 442,367,799,377,597,853 | 1,624 | 46,291 | 689,928 |
+
+Both fixtures place large cancelling operands among small integers and record the results of splitting each interval recursively at its floor midpoint. The table measures combinatorial coverage. `searched` counts the tree shapes represented by the dynamic program. `combinations` counts actual pairs of distinct child signatures visited. A combination adds one pair of binary64 values per observation. The large tree count can exceed signed 64-bit range. Use a JSON reader that preserves large unsigned integers exactly.
+
+### Why merging trees is safe
+
+For an interval, every parenthesization produces a vector of binary64 results, **one per row of the same panel**. Two trees with an identical vector can replace each other in every larger tree. Their multiplicities add. For a given split, each possible left tree combines with every right tree, so the two multiplicities multiply. Summing over all root splits counts each tree once. Computing counts independently for each row would lose the shared-tree constraint.
+
+The C++ map key is the whole vector of result bits, preserving signed zero. One child pair per signature suffices to reconstruct a witness. Ascending split indices and lexicographic bit ordering pick a deterministic representative. The adapter transports each input as a 16-digit hexadecimal binary64 word, checks the total against the Catalan formula and replays the witness with Python float addition. It cannot independently prove the full compatible count from one witness.
+
+The differential suite compares all matching counts and root signature counts against exhaustive enumeration on 114 small panels. A separate 37-column check forces the first and last pairs to be siblings. Contract those two pairs to get 35 leaves and exactly Catalan(34) solutions, an independent count without enumeration.
+
+### Limits
+
+Use IEEE binary64 round-to-nearest with ties to even, gradual underflow and no reassociation. The engine rejects the **entire panel** if any explored sum overflows, including a tree that would otherwise be ruled out. The Python enumerator permits overflow in intermediate sums, so use only finite intermediates for comparisons. Count arithmetic is checked. Catalan(36) fits an unsigned 64-bit integer and Catalan(37) does not.
+
+Compression depends on the data. Distinct signatures can grow exponentially. The solver stops with an error at more than 100,000 signatures summed across all cells, or more than 2,000,000 combinations. The JSON adapter permits 128 KiB and limits the subprocess to 30 seconds. An error gives no compatibility verdict.

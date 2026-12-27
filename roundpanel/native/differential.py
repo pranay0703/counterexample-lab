@@ -1,0 +1,114 @@
+"""Exercise compiled interval arithmetic against enumeration and known counts."""
+
+import argparse
+import json
+import math
+import random
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from native import count  # noqa: E402
+
+from roundpanel import evaluate, trees  # noqa: E402
+
+
+def check(ok, context):
+    if not ok:
+        raise RuntimeError(context)
+
+
+def compare(engine, panel):
+    width = len(panel[0]["x"])
+    states = Counter(
+        tuple(evaluate(t, list(map(float, row["x"]))).hex() for row in panel)
+        for t in trees(0, width)
+    )
+    target = tuple(float(row["sum"]).hex() for row in panel)
+    r = count(panel, engine)
+    check(r["compatible_count"] == states[target], f"wrong multiplicity for {panel}")
+    check(
+        r["root_signatures"] == len(states),
+        f"signatures merged incorrectly for {panel}",
+    )
+    check((r["witness"] is not None) == bool(states[target]), "wrong witness status")
+    return r
+
+
+def generated():
+    rng = random.Random(607)
+    h = float(2**54)
+    small = math.ulp(0.0)
+    choices = [-h, h, -1e16, 1e16, -4.0, -1.0, 1.0, 2.0, 0.0, -0.0, small, -small]
+    for n in range(2, 9):
+        for _ in range(16):
+            target = rng.choice(trees(0, n))
+            rows = []
+            for _ in range(rng.randint(1, 5)):
+                x = rng.choices(choices, k=n)
+                shape = rng.choice(trees(0, n)) if rng.randrange(4) == 0 else target
+                rows.append({"x": x, "sum": evaluate(shape, x)})
+            if rng.randrange(5) == 0:
+                rows[0]["sum"] = rng.choice(choices)
+            yield rows
+
+
+def analytic(engine):
+    # The first two leaves must be siblings in row one. Otherwise the +1
+    # rounds away before cancellation. Reverse the constraint at the other end.
+    x = [2**54, -(2**54), 1] + [0] * 34
+    r = count([{"x": x, "sum": 1}, {"x": x[::-1], "sum": 1}], engine)
+    # Contract the two forced pairs. Every remaining ordered tree is legal.
+    check(r["compatible_count"] == math.comb(68, 34) // 35, "wrong contracted count")
+    # An exact binary64 tie must never be mistaken for an approximate match.
+    r = count([{"x": [-0.0] * 37, "sum": 0.0}], engine)
+    check(r["compatible_count"] == 0, "lost sign of zero in a wide panel")
+
+
+def reject_bad_inputs(engine):
+    for data in [
+        "",
+        "1 38\n",
+        "1 2\n0 0 0",
+        "1 2\n" + "0000000000000000 " * 4,
+        "1 2\n7ff0000000000000 " + "0000000000000000 " * 2,
+        "1 2\n7fefffffffffffff 7fefffffffffffff 0000000000000000",
+    ]:
+        p = subprocess.run(
+            [engine], input=data, text=True, capture_output=True, timeout=10
+        )
+        check(
+            p.returncode == 1 and not p.stdout and p.stderr,
+            "malformed or overflowing request accepted",
+        )
+
+
+def main(engine):
+    panels = list(generated())
+    panels.extend(
+        json.loads((ROOT / name).read_text())
+        for name in ["small.json", "contradiction.json"]
+    )
+    for panel in panels:
+        compare(engine, panel)
+    analytic(engine)
+    reject_bad_inputs(engine)
+    stress = json.loads((ROOT / "stress.json").read_text())
+    r = count(stress, engine)
+    check(
+        r["compatible_count"] == 442367799377597853 and r["root_signatures"] == 1624,
+        "width-37 stress regression",
+    )
+    check(r == count(stress, engine), "unstable representative tree or metrics")
+    print(
+        f"{len(panels)} enumerated panels, 3 wide panels and 6 rejection cases passed"
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", type=Path, required=True)
+    main(parser.parse_args().engine.resolve())
