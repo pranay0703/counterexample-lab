@@ -28,6 +28,8 @@ class Experiment:
         if not isinstance(names, list) or not 1 <= len(names) <= 64:
             raise ValueError("list 1..64 source files")
         self.original = {valid(n): self.read(recipe.parent / n) for n in names}
+        if len(self.original) != len(names):
+            raise ValueError("duplicate source")
         edits = spec["edits"]
         if (
             not isinstance(edits, dict)
@@ -57,6 +59,20 @@ class Experiment:
         ):
             raise ValueError("command must be an argument vector")
         self.command = [sys.executable if part == "{python}" else part for part in cmd]
+        # Bind replay to the logical recipe. Keep the interpreter token portable
+        # and omit paths to the local working directory and source contents.
+        manifest = {
+            "sources": {
+                n: hashlib.sha256(data).hexdigest() for n, data in self.original.items()
+            },
+            "edits": {
+                n: hashlib.sha256(data).hexdigest() for n, data in self.edits.items()
+            },
+            "command": cmd,
+            "artifact": self.artifact,
+        }
+        canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"))
+        self.input_digest = hashlib.sha256(canonical.encode("ascii")).hexdigest()
         self.builds = 0
 
     @staticmethod
@@ -103,6 +119,29 @@ class Experiment:
             raise ValueError("unstable repeated build, no conclusion")
         return first
 
+    def replay(self, recorded):
+        if (
+            not isinstance(recorded, dict)
+            or recorded.get("inputs_sha256") != self.input_digest
+        ):
+            raise ValueError(
+                "missing or changed recipe or sources, capture a new witness"
+            )
+        orders = recorded["orders"]
+        if (
+            not isinstance(orders, list)
+            or len(orders) != 2
+            or not all(isinstance(order, list) for order in orders)
+        ):
+            raise ValueError("expected two recorded order arrays")
+        actual = self.compare(*orders)
+        expected = {
+            k: v for k, v in recorded.items() if k not in ("builds", "reproduced")
+        }
+        if json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
+            raise ValueError("witness changed")
+        return dict(actual, reproduced=True)
+
     def compare(self, left, right):
         if (
             set(left) != set(right)
@@ -133,6 +172,7 @@ class Experiment:
 
         return {
             "status": "divergence",
+            "inputs_sha256": self.input_digest,
             "orders": [list(left), list(right)],
             "incremental": [describe(a), describe(b)],
             "clean": describe(clean),
@@ -168,13 +208,7 @@ def main():
         experiment = Experiment(recipe)
         if args.replay:
             recorded = json.loads(args.replay.read_text())
-            actual = experiment.compare(*recorded["orders"])
-            recorded.pop("builds", None)
-            if json.dumps(actual, sort_keys=True) != json.dumps(
-                recorded, sort_keys=True
-            ):
-                raise ValueError("witness changed")
-            actual["reproduced"] = True
+            actual = experiment.replay(recorded)
         else:
             actual = experiment.search()
         print(json.dumps({**actual, "builds": experiment.builds}, indent=2))

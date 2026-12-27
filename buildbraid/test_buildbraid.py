@@ -25,7 +25,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(
             [row["equals_clean"] for row in result["incremental"]], [True, False]
         )
-        self.assertEqual(result, exp.compare(*result["orders"]))
+        self.assertEqual(dict(result, reproduced=True), exp.replay(result))
         self.assertFalse((self.root / "item.html").exists())
         self.assertEqual((self.root / "price.txt").read_text(), "$4\n")
 
@@ -62,3 +62,34 @@ class BuildTests(unittest.TestCase):
         self.recipe.write_text(json.dumps(data))
         with self.assertRaises(ValueError):
             Experiment(self.recipe)
+
+    def test_replay_detects_even_silent_drift_before_execution(self):
+        original = json.loads(self.recipe.read_text())
+        recorded = {"inputs_sha256": Experiment(self.recipe).input_digest}
+        for delta in (
+            {"command": original["command"] + ["--extra"]},
+            {"artifact": "other.html"},
+            {"edits": {**original["edits"], "price.txt": "$5"}},
+        ):
+            self.recipe.write_text(json.dumps({**original, **delta}))
+            exp = Experiment(self.recipe)
+            with self.assertRaisesRegex(ValueError, "recipe or sources"):
+                exp.replay(recorded)
+            self.assertEqual(exp.builds, 0)
+        self.recipe.write_text(json.dumps(original, indent=4))
+        self.assertEqual(
+            Experiment(self.recipe).input_digest, recorded["inputs_sha256"]
+        )
+        with (self.root / "render.py").open("a") as f:
+            f.write("\n# No observable change to the generated page\n")
+        exp = Experiment(self.recipe)
+        with self.assertRaisesRegex(ValueError, "recipe or sources"):
+            exp.replay(recorded)
+        self.assertEqual(exp.builds, 0)
+
+    def test_reject_old_or_malformed_evidence(self):
+        exp = Experiment(self.recipe)
+        for report in ({}, {"inputs_sha256": exp.input_digest, "orders": ["ab", "ba"]}):
+            with self.assertRaises(ValueError):
+                exp.replay(report)
+        self.assertEqual(exp.builds, 0)
