@@ -1,0 +1,9 @@
+{
+  "releases": {"2022a":"fixtures/2022.1","2023c":"fixtures/2023.3","2024b":"fixtures/2024.2","2025b":"fixtures/2025.2"},
+  "probes":[
+    {"zone":"America/Mexico_City","start":"2025-04-06T02:30","weeks":2},
+    {"zone":"Asia/Almaty","start":"2024-02-29T23:30","weeks":2},
+    {"zone":"America/Asuncion","start":"2025-04-06T09:00","weeks":3},
+    {"zone":"America/New_York","start":"2025-11-02T01:30","weeks":2}
+  ]
+}
