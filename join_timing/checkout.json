@@ -1,0 +1,23 @@
+{
+  "clocks": {"front": [0, 0], "stock": [-2, 2], "card": [-2, 2]},
+  "events": {
+    "start": ["front", 0],
+    "reserve": ["stock", 5],
+    "charge": ["card", 7],
+    "card_sent": ["card", 15],
+    "stock_sent": ["stock", 15],
+    "resume": ["front", 20]
+  },
+  "transit": [
+    ["start", "reserve", 3, 7],
+    ["reserve", "charge", 1, 3],
+    ["charge", "card_sent", 1, 12],
+    ["reserve", "stock_sent", 1, 12]
+  ],
+  "join": {"resume": "resume", "replies": {"stock_sent": 3, "card_sent": 3}, "wake_delay": [0, 2]},
+  "probes": [
+    {"name":"reservation elapsed", "from":"reserve", "to":"charge", "width":2, "cost":1},
+    {"name":"card processing since reservation", "from":"reserve", "to":"card_sent", "width":11, "cost":2},
+    {"name":"exact handoff", "from":"reserve", "to":"charge", "width":1, "cost":5}
+  ]
+}
