@@ -23,6 +23,8 @@ The marginal ranges allow 7 and 0, but that combination never appears. The high 
 
 The cheapest lossless plan costs **4**. Require `back` before `advance` and `low` before `first`. Four legal orders remain. Remove either fence to see a concrete failing order under `plan.drop_tests`. Of all 128 subsets, 92 create cycles. A cycle would “prevent” every loss by preventing every execution, so these subsets are inadmissible.
 
+For larger streams, the [Go engine](engine/) counts merged prefixes and emits concrete witness orders. It accepts the same JSON with up to 64 actions. The Python implementation below remains an exhaustive reference.
+
 ## Input and replay
 
 * Specify 1–8 positive, strictly increasing integer `ends`. The first half-open window begins at zero. The next starts at the previous end.

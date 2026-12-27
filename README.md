@@ -14,6 +14,16 @@ A backup contains three tables. Each table matches the transaction log at two po
 
 **The database never existed.** No column has three checks. [Run the reconstruction](cutledger/) to find the least expensive table to recopy and test the repair in a second SQLite database.
 
+## Three ways to scale an exact search
+
+| Implementation | What gets merged | Result on a controlled input |
+|---|---|---|
+| [Go · event streams](watermarks/engine/) | Delivery prefixes with identical possible futures | Four producers, 48 events, eight possible sets of window totals. Exactly one quarter of all orders avoid dropping a record. |
+| [C++17 · floating-point arithmetic](roundpanel/#count-larger-panels-with-c17) | Subtrees yielding identical binary64 results on every observation | Two 37-operand sums admit 442,367,799,377,597,853 common addition trees. Python independently replays a witness. |
+| [Python · monitoring](scrapetwins/#scaling-beyond-enumeration) | Requests with identical counter increments between readings | 490 interval histograms suffice to analyze a 48-tick model with five choices per tick. |
+
+On the smaller matched inputs, median end-to-end time fell from **150.56 to 3.10 ms** for delivery orders and **205.40 to 27.89 ms** for monitoring. These are eight paired runs on one Mac. [Inspect the inputs, timings, checks and limits](benchmarks/).
+
 ## Try it locally
 
 Use Python 3.11+ with SQLite and zlib. The Git experiment also needs Git 2.38+. Demos run offline, one at a time, with no package installation.
@@ -48,7 +58,7 @@ Each directory has its own CLI, example inputs, tests and discussion of related 
 | [Same Files, Different Price](buildbraid/) | The final sources are identical. One edit order displays $4, the other $7. Compare both to a clean build. |
 | [Two Packets, One Dictionary](wirecaps/) | Reversing a dictionary changes sizes from 6 and 8 bytes to 7 and 7 on zlib 1.2.12. Only one order fits both frames. |
 | [How Much Must Two Editors Share?](intenttags/) | Every pair of constraints has an allowed answer. Two tags still cannot work. Verify the three-tag decoder and its lower bound. |
-| [Reconstructing a Sum](roundpanel/) | A perfectly balanced floating-point probe can leave every suspect record in play. A seven-to-five split eliminates at least one. |
+| [The Order of Addition](roundpanel/) | A perfectly balanced floating-point probe can leave every suspect record in play. A seven-to-five split eliminates at least one. |
 
 ## Timing
 
@@ -65,7 +75,7 @@ Each directory has its own CLI, example inputs, tests and discussion of related 
 | Experiment | What you can reproduce |
 |---|---|
 | [What the Sampler Missed](stack_samples/) | Six call histories fit the same profile. Three adaptive stack inspections do the work of four fixed ones. |
-| [The Histogram After a Restart](scrapetwins/) | Identical readings hide opposite latency verdicts. Compare monitoring budgets across 625 histories. |
+| [Latency Across a Restart](scrapetwins/) | Identical readings hide opposite latency verdicts. Compare monitoring budgets across 625 histories. |
 | [Before You Quote the Total](sumfork/) | Five valid CSV interpretations give four totals. Two questions settle the amount. |
 | [Time Above the Line](exposure/) | Recover the most informative reading of a continuous signal. Even the least helpful reply narrows the score range from width 13 to 9. |
 | [Did the Meter Go Dark?](outage/) | Among 5,564 histories matching four rounded averages, exactly one hides an eight-tick outage. |
@@ -76,6 +86,7 @@ Each directory has its own CLI, example inputs, tests and discussion of related 
 python3 lab.py test                       # all project suites
 python3 lab.py test timing                # or one track
 python3 -m unittest discover -s checks    # external CLI and replay tests
+python3 benchmarks/toolchain.py           # optional Go and C++17 verification
 ```
 
 The experiments use established methods including dynamic programming, minimum cuts, partition refinement and differential testing. Each minimum or impossibility claim depends on its stated input model. The scenarios are controlled examples, with [archived time-zone data](tzprobe/fixtures/NOTICE) in the calendar experiment. Several run real Git, SQLite and zlib operations. The SQLite experiment measures VM steps under the recorded build. Wall-clock performance can vary.

@@ -1,0 +1,115 @@
+{
+  "environment": {
+    "os": "Darwin",
+    "architecture": "arm64",
+    "python": "3.14.5",
+    "go": "go version go1.27.1 darwin/arm64",
+    "compiler": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+    "flags": [
+      "-std=c++17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-fno-fast-math"
+    ],
+    "GOMAXPROCS": "1"
+  },
+  "repeats": 8,
+  "scrapetwins": {
+    "calls": {
+      "python_enumerate": {
+        "samples_ns": [
+          208160625,
+          205788542,
+          205005416,
+          203120292,
+          203325167,
+          201026792,
+          212651875,
+          262548458
+        ],
+        "median_ns": 205396979.0,
+        "min_ns": 201026792,
+        "max_ns": 262548458
+      },
+      "python_blocks": {
+        "samples_ns": [
+          29468750,
+          28369875,
+          27897125,
+          27394667,
+          27341166,
+          27883542,
+          26981375,
+          29512750
+        ],
+        "median_ns": 27890333.5,
+        "min_ns": 26981375,
+        "max_ns": 29512750
+      }
+    },
+    "baseline_over_alternative": 7.36
+  },
+  "watermarks": {
+    "calls": {
+      "python_enumerate": {
+        "samples_ns": [
+          167402625,
+          150516584,
+          148471833,
+          149622083,
+          150603042,
+          153728791,
+          150385334,
+          152312500
+        ],
+        "median_ns": 150559813.0,
+        "min_ns": 148471833,
+        "max_ns": 167402625
+      },
+      "go_prefixes": {
+        "samples_ns": [
+          3563542,
+          3161000,
+          2667750,
+          3363125,
+          2365084,
+          3034208,
+          2628292,
+          3373917
+        ],
+        "median_ns": 3097604.0,
+        "min_ns": 2365084,
+        "max_ns": 3563542
+      }
+    },
+    "baseline_over_alternative": 48.61
+  },
+  "coverage": {
+    "watermarks": {
+      "orders": 235809301462142612780721600,
+      "lossless": 58952325365535653195180400,
+      "outcomes": 8,
+      "states": 352478,
+      "transitions": 1287659,
+      "peak_layer": 20163
+    },
+    "roundpanel": {
+      "searched": 11959798385860453492,
+      "compatible_count": 442367799377597853,
+      "states": 46291,
+      "combinations": 689928,
+      "root_signatures": 1624
+    },
+    "scrapetwins": {
+      "histories": 3552713678800500929355621337890625,
+      "engine": "blocks",
+      "plans_checked": 17,
+      "histograms": 490,
+      "pairs": 672,
+      "joins": 75979,
+      "block_tables": 5
+    }
+  }
+}

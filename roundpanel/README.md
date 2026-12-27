@@ -1,4 +1,4 @@
-# Reconstructing a Sum
+# The Order of Addition
 
 You have a log of vectors and their sums. The implementation that produced it is gone. Could one fixed addition tree have produced **all** of them?
 
