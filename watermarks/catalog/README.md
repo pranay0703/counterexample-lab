@@ -1,0 +1,47 @@
+# Late records in a public earthquake catalog
+
+A catalog's latest revision order and the order in which events occurred need not agree. Suppose a downstream consumer closes earlier windows after its first delivery from each network. Which records could it drop?
+
+The [recorded results](macos-arm64.json) cover **eight network triples, 277,200 labeled orders and 72 record-by-scenario counts**. All three implementations agreed exactly. In the Alaska, Southern California and Hawaii triple, record `hv74581647` fell behind the watermark in 30,450 of 34,650 orders. Those counts describe the model. They are neither observed drops nor estimated probabilities.
+
+## Reproduce
+
+From this directory, use Python 3.11+, Go 1.22+, a C++17 compiler and [NetworkX](https://networkx.org/) for the optional comparison. No additional packages are required by the Go engine or the projection tests.
+
+```sh
+python3 -m unittest
+python3 compare.py --repeats 3 > results.json
+```
+
+The benchmark uses local files, builds into a temporary folder and checks every count on every call. Versions used are in the report. To isolate the optional dependency with the same version, a temporary Python environment works.
+
+```sh
+envdir=$(mktemp -d)
+python3 -m venv "$envdir"
+"$envdir/bin/python" -m pip install networkx==3.6.1
+"$envdir/bin/python" compare.py --repeats 3
+```
+
+## Observed data and modeled delivery
+
+The [frozen projection](2025-01-01.csv) retains only network, event ID, origin time and latest update time from the [USGS ANSS Comprehensive Earthquake Catalog](https://earthquake.usgs.gov/data/comcat/). The [query](https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2025-01-01&endtime=2025-01-02&minmagnitude=2&orderby=time-asc) returned 150 records for January 1, 2025 UTC, magnitude at least 2. One non-earthquake entry was excluded. The projection contains 149 events. [USGS field definitions](https://earthquake.usgs.gov/data/comcat/data-eventterms.php) distinguish origin time from latest modification. Credit goes to the USGS and contributing seismic networks. This derived benchmark is unaffiliated with them. See [USGS credit guidance](https://www.usgs.gov/information-policies-and-instructions/acknowledging-or-crediting-usgs).
+
+To project a fresh response, run `python3 cases.py downloaded.csv local.csv`. The catalog is revised over time, so compare it to the frozen projection before using it as a replacement. Its SHA-256 is `6a3ec281e6efb018a4cdae59493efa188b100991c0f215d5021b77b4b11a9272`.
+
+[The selection rule](cases.py) takes every network with at least three earthquakes and its first three records in ascending (latest update, ID) order. Eight networks qualify, for 24 distinct selected records. In alphabetical order form every consecutive triple with circular wraparound. Each network participates three times. Origin times become whole seconds since UTC midnight.
+
+The catalog supplies **no ingestion trace, delivery ties or watermarks**. The downstream experiment assumes one independent producer per network in revision order. Each producer sends the first record, a synthetic watermark at the start of that record's four-hour window, then the remaining records. No cross-network dependencies or extra fences are imposed. The watermark is the minimum of the three marks. The experiment varies interleavings, preserving each producer's local order. Each case therefore has 12! / (4!)³ = 34,650 schedules. This is a bounded replay of real timestamps, not a production streaming throughput benchmark.
+
+## Matched task and timings
+
+The common output is total schedule count and the exact number dropping each data ID. The alternatives are independent compositions of open-source algorithms with problem-specific logic. Neither library offers this complete domain query directly.
+
+| Method | Median for eight cases | Range |
+|---|---:|---:|
+| [Go prefix/suffix dynamic program](../engine/#which-individual-record-is-at-risk) | 20.42 ms | 19.28–21.88 ms |
+| [C++17 permutation baseline](permutations.cpp) using [libc++](https://github.com/llvm/llvm-project/blob/main/libcxx/include/__algorithm/next_permutation.h) | 15.43 ms | 14.88–15.98 ms |
+| [NetworkX all_topological_sorts](https://networkx.org/documentation/stable/reference/algorithms/generated/networkx.algorithms.dag.all_topological_sorts.html) with a specialized Python late-record scan | 1,423.94 ms | 1,409.42–1,448.04 ms |
+
+On this Mac the specialized C++ enumerator was fastest. It enumerates distinct permutations of the producer labels and counts eligible late records after the final mark. NetworkX instead generates all topological sorts of the three chains. Its Python adapter scans each order backwards until the last mark. Both shortcuts exploit this exact workload shape. The Go program handles general dependencies, multiple updates, idleness and resumption as well.
+
+Each of three measured rounds rotated the first runner, after one unmeasured warmup round. Input projection, materializing files, imports, Go compilation and C++ compilation (`-O3`) were excluded. The Python driver stayed resident for NetworkX, including graph construction and counting. For each case it launched a fresh native process, including startup, reading inputs, output capture and parsing. Go received JSON with IDs and C++ received compact precomputed window ends over stdin. Go used `GOMAXPROCS=1`. These end-to-end adapter differences especially affect the short cases. Only the measurements on the recorded setup are supported. No language ranking or advantage over a production stream processor follows.

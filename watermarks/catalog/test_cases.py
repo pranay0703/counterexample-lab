@@ -17,7 +17,7 @@ class CatalogTests(unittest.TestCase):
         streams = traces()
         self.assertEqual(len(streams), 8)
         appearances = Counter()
-        for name, spec in cases():
+        for _name, spec in cases():
             self.assertEqual(len(spec["producers"]), 3)
             self.assertEqual(spec["ends"][-1], 86400)
             for net, events in spec["producers"].items():
@@ -36,3 +36,41 @@ class CatalogTests(unittest.TestCase):
         )
         self.assertEqual(rows[1][2], 20 * 3600)
         self.assertGreater(rows[0][2], rows[2][2])
+
+
+def drops(step, n=4):
+    """Other two producers must have delivered at least two actions each."""
+    from math import factorial
+
+    def shuffles(a, b, c):
+        return factorial(a + b + c) // (factorial(a) * factorial(b) * factorial(c))
+
+    return sum(
+        shuffles(step, j, k) * shuffles(n - 1 - step, n - j, n - k)
+        for j in range(2, n + 1)
+        for k in range(2, n + 1)
+    )
+
+
+class Measurements(unittest.TestCase):
+    def test_recorded_marginals(self):
+        import json
+        from statistics import median
+
+        raw = json.loads((HERE / "macos-arm64.json").read_text())
+        for name, times in raw["samples_ns"].items():
+            self.assertEqual(len(times), raw["repeats"])
+            self.assertEqual(median(times), raw["median_ns"][name])
+        for name, spec in cases():
+            observed = raw["cases"][name]
+            self.assertEqual(observed["orders"], 34650)
+            # Count marker races with order statistics on identically sized
+            # chains. All records at the same step below the global mark
+            # have the same number of dropping orders by source symmetry.
+            final = min(stream[1][2] for stream in spec["producers"].values())
+            expected = {}
+            for stream in spec["producers"].values():
+                for i, (event, kind, time, *_) in enumerate(stream):
+                    if kind == "data":
+                        expected[event] = drops(i) if time < final else 0
+            self.assertEqual(observed["dropped_orders"], expected)
