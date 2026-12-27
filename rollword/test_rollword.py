@@ -116,3 +116,25 @@ class RoutingPolicyTests(unittest.TestCase):
             self.assertNotIn("single_bans", report)
         self.spec["observe"] = "SELECT 0 AS ok"
         self.assertEqual(handoffs(self.spec)["eligible_words"], 0)
+
+    def test_fork_preserves_commits_and_run_accounting(self):
+        from rollword import handoffs
+
+        for limit in (1, 2, 3, 4, 12, 28, 5000):
+            self.assertEqual(
+                handoffs(self.spec, budget=limit),
+                handoffs(self.spec, budget=limit, fork=True),
+            )
+
+    def test_refuse_uncommitted_or_temporary_schema(self):
+        from rollword import handoffs
+
+        for suffix in (
+            "BEGIN;",
+            "CREATE TEMP TABLE foo(x);",
+            "PRAGMA foreign_keys=OFF;",
+        ):
+            with self.assertRaisesRegex(ValueError, "fork requires"):
+                handoffs(
+                    self.spec | {"schema": self.spec["schema"] + suffix}, fork=True
+                )

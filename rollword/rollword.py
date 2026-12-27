@@ -49,12 +49,15 @@ def observe(db, query, step):
     return values
 
 
-def run(spec, word, route):
+def run(spec, word, route, *, template=None):
     """Return the committed prefix, stopping at the first invariant violation."""
     with closing(sqlite3.connect(":memory:")) as db:
         db.set_progress_handler(lambda: 1, 1_000_000)
         db.execute("PRAGMA foreign_keys=ON")
-        db.executescript(spec["schema"])
+        if template is None:
+            db.executescript(spec["schema"])
+        else:
+            template.backup(db)
         trace = []
         for step, (name, client) in enumerate(zip(word, route, strict=True), 1):
             with db:
@@ -133,11 +136,34 @@ def replay(spec, witness):
     return {"status": "reproduced", "word": word, "route": route}
 
 
-def handoffs(spec, depth=4, budget=MAX_RUNS):
+def handoffs(spec, depth=4, budget=MAX_RUNS, *, fork=False):
     """Which single directed, operation-specific handoff bans stop every failure?"""
     validate(spec)
     if not 2 <= depth <= 8 or not 1 <= budget <= MAX_RUNS:
         raise ValueError(f"depth must be 2–8 and budget 1–{MAX_RUNS}")
+    if not fork:
+        return _scan(spec, depth, budget, None)
+    with closing(sqlite3.connect(":memory:")) as template:
+        template.set_progress_handler(lambda: 1, 1_000_000)
+        template.execute("PRAGMA foreign_keys=ON")
+        template.executescript(spec["schema"])
+        if (
+            template.in_transaction
+            or template.execute("PRAGMA foreign_keys").fetchone() != (1,)
+            or any(
+                name != "main"
+                for _, name, _ in template.execute("PRAGMA database_list")
+            )
+        ):
+            raise ValueError(
+                "fork requires a committed main schema with foreign keys enabled"
+            )
+        return _scan(spec, depth, budget, template)
+
+
+def _scan(spec, depth, budget, template):
+    # Within a deterministic scan only one copy of the initialized database
+    # is needed. Each route still commits each request on a fresh connection.
     runs = failures = eligible = 0
     candidates = None
     evidence = []
@@ -151,7 +177,7 @@ def handoffs(spec, depth=4, budget=MAX_RUNS):
                         "completed_depth": size - 1,
                         "runs": runs,
                     }
-                controls[client] = run(spec, word, [client] * size)
+                controls[client] = run(spec, word, [client] * size, template=template)
                 runs += 1
                 if not passed(controls[client]):
                     break
@@ -166,7 +192,7 @@ def handoffs(spec, depth=4, budget=MAX_RUNS):
                             "completed_depth": size - 1,
                             "runs": runs,
                         }
-                    mixed = run(spec, word, route)
+                    mixed = run(spec, word, route, template=template)
                     runs += 1
                     if passed(mixed) or len(mixed) < size:
                         # A failing proper prefix was counted in a previous layer.
@@ -209,6 +235,12 @@ def main():
         p.add_argument("scenario", type=Path)
         p.add_argument("--depth", type=int, default=4)
         p.add_argument("--budget", type=int, default=MAX_RUNS)
+        if name == "handoffs":
+            p.add_argument(
+                "--fork",
+                action="store_true",
+                help="clone a deterministic main-only schema before each route",
+            )
     p = sub.add_parser("replay")
     p.add_argument("scenario", type=Path)
     p.add_argument("witness", type=Path)
@@ -218,7 +250,7 @@ def main():
         if args.action == "replay":
             result = replay(spec, json.loads(args.witness.read_text(encoding="utf-8")))
         elif args.action == "handoffs":
-            result = handoffs(spec, args.depth, args.budget)
+            result = handoffs(spec, args.depth, args.budget, fork=args.fork)
         elif args.action == "demo":
             result = search(spec)
         else:

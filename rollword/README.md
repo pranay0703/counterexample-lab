@@ -52,3 +52,16 @@ intersection shrinks. Extract any entry in `evidence` and use `replay` to
 check it. A zero failure count means no ban is needed within the bound.
 An incomplete search withholds the policy. This assumes a forbidden route
 is excluded, with no retry or fallback to another client.
+
+### Forking a populated starting database
+
+For many requests against the same seeded database, append `--fork` to
+`handoffs`. It runs the initialization script once and uses SQLite's
+[backup API](https://sqlite.org/backup.html) to clone the main database to
+a fresh connection per route. Every request still gets its own commit and
+foreign key checks. This is opt-in. Use it for deterministic schemas with
+all state in the committed main database. Temporary or attached tables and
+open transactions are rejected. Keep the default for connection-local state
+such as PRAGMAs, `last_insert_rowid()`, changes counters or custom functions.
+See the [catalog import benchmark](../benchmarks/storage/) for a case where
+an old replacement can delete a new client's child record.
