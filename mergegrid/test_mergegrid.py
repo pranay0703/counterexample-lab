@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from mergegrid import fixture, frontier, git, islands, scan
+from mergegrid import fixture, frontier, frontier_bounds, git, islands, scan
 
 
 class GridTests(unittest.TestCase):
@@ -22,6 +22,33 @@ class GridTests(unittest.TestCase):
                 [p for p in sorted(itertools.chain.from_iterable(islands(subset)))],
                 sorted(subset),
             )
+
+    def test_bounds_against_every_two_by_three_completion(self):
+        points = list(itertools.product(range(2), range(3)))
+        for statuses in itertools.product(("pass", "fail", "unknown"), repeat=6):
+            cells = [statuses[:3], statuses[3:]]
+            unresolved = [
+                p for p, s in zip(points, statuses, strict=True) if s == "unknown"
+            ]
+            known = {p for p, s in zip(points, statuses, strict=True) if s == "fail"}
+            outcomes = []
+            for flags in itertools.product((False, True), repeat=len(unresolved)):
+                failed = known | {
+                    p for p, v in zip(unresolved, flags, strict=True) if v
+                }
+                outcomes.append(set(frontier(failed)))
+            bounds = frontier_bounds(cells)
+            self.assertEqual(bounds["guaranteed"], sorted(set.intersection(*outcomes)))
+            self.assertEqual(bounds["possible"], sorted(set.union(*outcomes)))
+
+    def test_frontier_uncertainty_is_directional(self):
+        cells = [["blocked", "fail", "unknown"], ["conflict", "pass", "fail"]]
+        self.assertEqual(
+            frontier_bounds(cells),
+            {"guaranteed": [], "possible": [(0, 0), (0, 1), (1, 0)]},
+        )
+        cells[0][0] = "pass"
+        self.assertEqual(frontier_bounds(cells)["guaranteed"], [(0, 1)])
 
     def test_dirty_checkout_and_green_tips(self):
         with TemporaryDirectory() as tmp:
@@ -43,6 +70,8 @@ class GridTests(unittest.TestCase):
             self.assertEqual(result["observed_frontier"], [(0, 2), (2, 0)])
             self.assertEqual(result["islands"], [[(0, 2)], [(2, 0)], [(2, 2)]])
             self.assertEqual(result["cells"][-1][-1], "pass")
+            for bound in result["frontier_bounds"].values():
+                self.assertEqual(bound, result["observed_frontier"])
             replay = scan(
                 repo, result["rows"][0], result["columns"][2], command, pair=True
             )

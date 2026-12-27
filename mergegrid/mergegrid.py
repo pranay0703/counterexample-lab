@@ -67,6 +67,35 @@ def frontier(points):
     return result
 
 
+def frontier_bounds(cells):
+    """Exact membership bounds over binary completions of unobserved cells."""
+    failures = set()
+    missing = set()
+    for i, row in enumerate(cells):
+        for j, value in enumerate(row):
+            if value == "fail":
+                failures.add((i, j))
+            elif value in ("blocked", "unknown", "conflict"):
+                missing.add((i, j))
+            elif value != "pass":
+                raise ValueError("unrecognized cell status")
+
+    # An observed failure remains minimal even against the completion in
+    # which every missing cell fails iff it survives every completion.
+    guaranteed = failures.intersection(frontier(failures | missing))
+    # For each potential failure, let every *other* missing cell pass.
+    # Only observed failures can then strictly precede this candidate.
+    candidates = [
+        (i, j)
+        for i, j in sorted(missing)
+        if not any(x <= i and y <= j for x, y in failures)
+    ]
+    return {
+        "guaranteed": sorted(guaranteed),
+        "possible": sorted(frontier(failures) + candidates),
+    }
+
+
 def islands(points):
     todo = set(points)
     groups = []
@@ -172,6 +201,7 @@ def scan(source, left, right, command, *, timeout=10, pair=False):
         "controls": controls,
         "cells": cells,
         "observed_frontier": frontier(failures),
+        "frontier_bounds": frontier_bounds(cells),
         "islands": islands(failures),
     }
 

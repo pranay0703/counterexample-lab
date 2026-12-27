@@ -25,6 +25,12 @@ The demo creates two independent settings, each advanced through four revisions.
 
 The zero-based observed frontier is `[[0,2],[2,0]]`. Neither pair has a different failing pair at an equal or earlier position on **both** branches. The failure at [2,2] is dominated yet belongs to a separate four-neighbor island. Use the corresponding entries from `rows` and `columns` as the two IDs for `pair` while the source commits are still available. Demo commits live only for the demo.
 
+### What can an incomplete scan establish?
+
+`frontier_bounds.guaranteed` contains observed failures that remain on the frontier even if every unresolved cell fails. `frontier_bounds.possible` lists each cell that could be on a frontier in at least one completion. Different possibilities may require mutually incompatible completions. An unresolved point can qualify precisely when no observed failure already precedes it on both axes. To see this, mark that point as failing and let every other unresolved point pass.
+
+This sensitivity analysis treats conflict, blocked and unknown cells as hypothetical independent binary choices. A blocked row might actually need repair before any pair can be tested. A conflict may never yield a merge. The bounds keep the recorded cells and known outcomes fixed and say nothing about whether those completions can be realized in Git. With full coverage both bounds equal the observed frontier.
+
 ## Scope and cost
 
 - The base must pass. A nonpassing individual commit blocks its row or column. A Git merge conflict, a blocked cell and an unknown result are recorded separately. Only observed failures contribute to the frontier. Missing cells could hide earlier failures or connect islands.
