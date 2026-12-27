@@ -106,9 +106,86 @@ def solve(scan, weights=None, mode="conservative"):
     }
 
 
+def verify(scan, report, weights=None, mode="conservative"):
+    """Check the cover, lower bound and all classifications without rerunning flow."""
+    rows, cols, edges, costs, missing = problem(scan, weights, mode)
+    if report["mode"] != mode or report["inconclusive"] != missing:
+        raise ValueError("different coverage policy or inconclusive cells")
+    chosen = report["withdraw"]
+    if (
+        not isinstance(chosen, list)
+        or len(set(chosen)) != len(chosen)
+        or not set(chosen) <= costs.keys()
+    ):
+        raise ValueError("unknown or duplicate snapshot")
+    if any(a not in chosen and b not in chosen for a, b in edges):
+        raise ValueError("uncovered pair")
+    cost = sum(costs[v] for v in chosen)
+    if type(report["cost"]) is not int or cost != report["cost"]:
+        raise ValueError("incorrect cost")
+
+    remaining = costs.copy()
+    positive = set()
+    total = 0
+    if not isinstance(report["charges"], list):
+        raise ValueError("expected a list of edge charges")
+    for a, b, value in report["charges"]:
+        if (
+            (a, b) not in edges
+            or (a, b) in positive
+            or type(value) is not int
+            or value <= 0
+        ):
+            raise ValueError("invalid edge charge")
+        positive.add((a, b))
+        remaining[a] -= value
+        remaining[b] -= value
+        total += value
+    if min(remaining.values()) < 0 or total != cost:
+        raise ValueError("charges do not certify this minimum")
+
+    # Equality with the lower bound forbids paying for slack vertices or
+    # charging a positive edge twice. Propagate these implications directly.
+    never = {v for v, slack in remaining.items() if slack}
+    forced = set()
+    while True:
+        before = len(never) + len(forced)
+        for a, b in edges:
+            if a in never:
+                forced.add(b)
+            if b in never:
+                forced.add(a)
+            if (a, b) in positive:
+                if a in forced:
+                    never.add(b)
+                if b in forced:
+                    never.add(a)
+        if before == len(never) + len(forced):
+            break
+    # All undecided rows and no undecided columns, or vice versa, complete
+    # the forced set at exactly the certified cost.
+    unknown = set(rows + cols) - forced - never
+    for part in (rows, cols):
+        cover = forced | (unknown & set(part))
+        if sum(costs[v] for v in cover) != cost or any(
+            a not in cover and b not in cover for a, b in edges
+        ):
+            raise ValueError("invalid optimal cover classification")
+    membership = {
+        v: "forced" if v in forced else "never" if v in never else "optional"
+        for v in costs
+    }
+    if report["membership"] != membership:
+        raise ValueError("wrong membership")
+    return {"verified": True, "minimum_cost": cost, "covered_pairs": len(edges)}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scan", type=Path)
+    parser.add_argument(
+        "--verify", type=Path, help="validate a plan against this scan and policy"
+    )
     parser.add_argument("--weights", type=Path)
     parser.add_argument(
         "--observed", action="store_true", help="cover only observed failures"
@@ -117,7 +194,12 @@ if __name__ == "__main__":
     try:
         grid = json.loads(args.scan.read_text())
         weights = json.loads(args.weights.read_text()) if args.weights else None
-        report = solve(grid, weights, "observed" if args.observed else "conservative")
+        mode = "observed" if args.observed else "conservative"
+        report = (
+            verify(grid, json.loads(args.verify.read_text()), weights, mode)
+            if args.verify
+            else solve(grid, weights, mode)
+        )
         print(json.dumps(report, indent=2))
     except (ValueError, OSError, KeyError, TypeError) as err:
         parser.error(str(err))

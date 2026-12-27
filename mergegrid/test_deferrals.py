@@ -1,7 +1,7 @@
 import unittest
 from itertools import product
 
-from deferrals import solve
+from deferrals import solve, verify
 
 GRID = {
     "rows": ["a", "b"],
@@ -33,6 +33,7 @@ class Deferrals(unittest.TestCase):
                 ]
                 result = solve(grid, weights)
                 self.assertIn(set(result["withdraw"]), winners)
+                self.assertTrue(verify(grid, result, weights)["verified"])
                 self.assertEqual(result["cost"], min(costs))
                 for i in ids:
                     want = (
@@ -58,3 +59,22 @@ class Deferrals(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 solve(grid)
+
+    def test_tampering(self):
+        r = solve(GRID)
+        for patch in [
+            {"charges": []},
+            {"cost": True},
+            {"charges": [["b", "c", 2]]},
+            {"membership": {}},
+            {"withdraw": []},
+            {"inconclusive": []},
+        ]:
+            with self.assertRaises(ValueError):
+                verify(GRID, r | patch)
+
+    def test_require_explicit_weaker_policy(self):
+        r = solve(GRID, mode="observed")
+        with self.assertRaises(ValueError):
+            verify(GRID, r)
+        self.assertTrue(verify(GRID, r, mode="observed")["verified"])

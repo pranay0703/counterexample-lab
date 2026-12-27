@@ -48,3 +48,11 @@ With unit costs the demo needs two withdrawals. Supply `--weights costs.json` ma
 A minimum cut solves weighted bipartite vertex cover. Source-to-row and column-to-sink capacities are withdrawal costs. Every required pair has a row-to-column arc more expensive than removing everything. A minimum cut therefore removes one endpoint of every required pair. After max flow, source descendants must stay on the source side in every minimum cut, and sink ancestors must stay on the sink side. The smallest and largest such source sides both give minimum cuts. This classifies each withdrawal as forced, optional or never, even at zero cost. Optional choices can depend on each other.
 
 These are individual published **snapshots**. Dropping a commit from a branch and rebuilding descendants changes their bytes and requires new checks.
+
+### Audit a plan without solving again
+
+```sh
+python3 deferrals.py matrix.json --verify plan.json
+```
+
+Supply the same weights and policy flags you used to create the plan. Each positive charge attaches to a required pair. Its two endpoints must each have capacity for it. Because every cover pays for at least one endpoint of each pair, the total charge is a lower bound. Matching this bound proves optimality. The verifier propagates implications of equality and constructs two opposite optimal completions to check every optional label. It never calls the flow optimizer.
