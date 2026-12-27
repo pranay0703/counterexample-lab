@@ -103,6 +103,7 @@ type bounds struct {
 	Max witness `json:"max"`
 }
 type report struct {
+	Plan      any       `json:"plan"`
 	Schedules *big.Int  `json:"schedules"`
 	Lossless  *big.Int  `json:"lossless"`
 	Outputs   []outcome `json:"outputs"`
@@ -146,5 +147,6 @@ func (s *stream) solve() (*report, error) {
 		}
 		r.Bounds = append(r.Bounds, b)
 	}
+	r.Plan = s.plan(leaves)
 	return r, nil
 }
