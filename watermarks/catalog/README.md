@@ -171,3 +171,38 @@ The artificial times are a counting device, with no claim about real
 network delays. This argument requires continuously active independent
 chains and monotone marks. It is outside its domain for idle intervals
 or cross-producer dependencies.
+
+## Unequal chains and multiple marks
+
+```sh
+python3 marginals.py --check
+nice -n 10 python3 marginals.py
+```
+
+The [Go split recurrence](../engine/README.md#counting-around-one-delivery)
+handles multi-mark streams and uneven producer lengths. The control is the
+original Go cursor search. Both return exact schedule counts and a count
+for every record. The driver also compares both with an
+[independent integration over event ranks](order_statistics.py). These
+workloads use catalog timestamps. The producer schedules, watermark policies
+and window boundaries are modeled.
+
+| [Paired run](marginals-batch-arm64.json) | Records with possible loss | Split ms | Cursor ms | Split faster |
+|---|---:|---:|---:|---:|
+| Eight triples, eight launches | 8/72 | 15.932 | 16.361 | 12/16 |
+| Eight triples, one launch | 8/72 | 2.116 | 2.477 | 16/16 |
+| Five per chain | 2/15 | 2.039 | 2.160 | 13/16 |
+| Four unequal chains | 3/14 | 2.103 | 3.282 | 16/16 |
+| 64 actions, three-hour windows | 0/32 | 2.425 | 40.119 | 16/16 |
+| Same actions, earlier boundaries | 2/32 | 2.541 | 41.281 | 16/16 |
+
+Each median includes process startup, reading the files and capturing JSON.
+The parent parses and compares reports outside the clock. One discarded
+warmup precedes 16 alternating rounds with one Go scheduler thread. File
+contents may be cached. The early boundaries are a sensitivity check
+because the regular 64-action case admits a zero answer for every record.
+
+The small eight-launch difference is unstable. The [first trial](marginals-arm64.json)
+favored splitting, but a [repeat](marginals-replay-arm64.json) gave 17.110 ms
+for splitting and 17.065 ms for cursor search. Sharing startup between all
+eight inputs helped both methods. Compare columns within one run only.
