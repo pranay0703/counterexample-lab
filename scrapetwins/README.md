@@ -60,3 +60,11 @@ The default `blocks` engine allows up to 64 ticks. Its limits are 40,000 histogr
 ### A lower bound before the search
 
 If failure is possible, every reset period must be sampled on its last tick, including the final period. Otherwise place exactly `max_slow` slow requests anywhere among the other ticks. Switching the hidden tick from idle to slow changes the verdict without changing any sampled row. This proves the missing scrape is required even if every bucket is available. The optimized search enumerates only supersets of those mandatory readings. An always-passing model needs no extra instruments. The exhaustive reference keeps all schedules for comparison.
+
+## Invert observed counters
+
+For measurements already collected, [the Lighthouse case study](lighthouse/) reconstructs tight bounds from count, sum and bucket readings. Run `python3 observed.py lighthouse/cnn.json`. This mode admits every integer duration from zero through `maximum`. Supply one continuous epoch, beginning with counters at zero, and split known resets into separate files. Every `rows` entry contains the cumulative request count, cumulative duration sum and one cumulative count per inclusive upper bound in `buckets`. The solver ignores the holdout `observed_slow`. It permits up to a million requests, 64 boundaries and 4,096 readings.
+
+Difference successive scrapes, then adjacent bucket counts. In each interval, all buckets except possibly one fall wholly above or at/below the threshold. Suppose the uncertain bucket covers [a,b] and contains n requests, and t is the threshold. If h are slow, their permitted range is [t+1,b] and the other n−h lie in [a,t]. Increasing h by one raises the smallest feasible sum by t+1−a and the largest by b−t. Solve those two integer inequalities against the observed sum to find the extreme h values. Every intermediate sum is attainable because each request admits a consecutive interval of integers.
+
+The output provides two histograms per interval as `[duration, multiplicity]` records. Begin at each subinterval's minimum and distribute residual sum up to its capacity. The CLI rebuilds all counters from both witnesses. No request expansion is needed. Unrecorded resets, floating-point sums, sparse duration alphabets, and absent or overlapping scrapes do not satisfy this model.
