@@ -36,3 +36,18 @@ All cuts with identical visible labels need a common legal choice. Intersect the
 The tests independently enumerate all 64 barrier subsets and four pointer-based readers on the demo, using explicit propagation races. This is a finite abstract persistence model. Actual filesystem rename, directory, torn-write, device and durability semantics are outside it. No real save files are touched.
 
 [Ferrite](https://unsat.cs.washington.edu/papers/bornholt-ferrite.pdf) and [DepSynth](https://assets.amazon.science/1a/21/f74ead4846eca9f0d37d9d1f3a66/synthesis-aided-crash-consistency-for-storage-systems.pdf) study persistence and synchronization synthesis. This experiment also asks which deterministic recovery rule is possible with restricted observations, and shows the collision when information is missing.
+
+## Which barriers have no substitute?
+
+`python3 save_recovery.py demo --all-plans` finds **15 safe selections out
+of 64**. Only barrier 3 occurs in every safe plan. Four inclusion-minimal
+choices cost 5, 7, 10 and 12. If barrier 2 is unavailable, the cheapest
+remaining choice is 0, 1, 3, 4. Run `--check 0 1 3 4` to get its decoder.
+
+Each bit in a Python integer represents a plan. For each visible observation
+and possible read, OR together the plans that admit a crash where that read
+is wrong. Intersect the masks across reads to get plans with no valid choice
+for that observation. A plan must survive every observation. Adding a flush
+only removes possible crashes, so all safe plans can be reconstructed as
+supersets of the returned alternatives. This check shares the crash model
+with the best-first solver but uses a separate search algorithm.

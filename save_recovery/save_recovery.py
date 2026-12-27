@@ -196,10 +196,67 @@ def synthesize(spec):
     raise AssertionError("strongest plan was feasible")
 
 
+def portfolio(spec):
+    """Characterize every safe plan at once, including irreplaceable flushes."""
+    validate(spec)
+    barriers = spec["barriers"]
+    n = len(barriers)
+    count = 1 << n
+    universe = (1 << count) - 1
+    # Bit p represents plan p. A crash survives exactly when p contains
+    # none of the barriers in its exclusion mask.
+    absent = [sum(1 << p for p in range(count) if not (p >> i) & 1) for i in range(n)]
+    survivors = {0: universe}
+    invalid = {}
+    for crash in crashes(spec):
+        mask = crash.excluded_by
+        if mask not in survivors:
+            allowed = universe
+            for i, without in enumerate(absent):
+                if mask >> i & 1:
+                    allowed &= without
+            survivors[mask] = allowed
+        bucket = invalid.setdefault(crash.visible, dict.fromkeys(spec["readable"], 0))
+        for slot in bucket:
+            if slot not in crash.eligible:
+                bucket[slot] |= survivors[mask]
+
+    feasible = universe
+    for bucket in invalid.values():
+        # For this observation, discard only plans ruling out every read.
+        blocked = universe
+        for forbidden in bucket.values():
+            blocked &= forbidden
+        feasible &= ~blocked
+    minimal = []
+    for p in range(count):
+        if not feasible >> p & 1:
+            continue
+        ids = [i for i in range(n) if p >> i & 1]
+        # Feasibility is monotone. Any safe proper subset implies a safe single removal.
+        if any(feasible >> (p ^ (1 << i)) & 1 for i in ids):
+            continue
+        minimal.append((sum(barriers[i]["cost"] for i in ids), len(ids), ids))
+    minimal.sort()
+    return {
+        "total_plans": count,
+        "safe_plans": feasible.bit_count(),
+        "mandatory": [i for i in range(n) if feasible and not feasible & absent[i]],
+        "minimum_cost": minimal[0][0] if minimal else None,
+        "alternatives": [{"cost": cost, "selected": ids} for cost, _, ids in minimal],
+    }
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("file", help="JSON scenario or demo")
-    p.add_argument(
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--all-plans",
+        action="store_true",
+        help="list every inclusion-minimal safe barrier set",
+    )
+    mode.add_argument(
         "--check",
         nargs="*",
         type=int,
@@ -214,7 +271,9 @@ def main():
             else Path(args.file)
         )
         spec = json.loads(path.read_text(encoding="utf-8"))
-        if args.check is None:
+        if args.all_plans:
+            report = portfolio(spec)
+        elif args.check is None:
             report = synthesize(spec)
         else:
             worlds = list(crashes(spec))

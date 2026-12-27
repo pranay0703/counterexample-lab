@@ -127,3 +127,55 @@ class SynthesisTests(unittest.TestCase):
     def test_tie_break_by_barrier_indices(self):
         self.spec["barriers"].append(self.spec["barriers"][2])
         self.assertEqual(synthesize(self.spec)["selected"], [2, 3, 4])
+
+
+class PlanFamilies(unittest.TestCase):
+    def setUp(self):
+        self.spec = json.loads(Path(__file__).with_name("rotating.json").read_text())
+
+    def test_antichain_reconstructs_oracle(self):
+        from save_recovery import portfolio
+
+        family = portfolio(self.spec)
+        expected = [set(p) for _, _, p in brute_force(self.spec)]
+        self.assertEqual(family["safe_plans"], len(expected))
+        self.assertEqual(family["mandatory"], sorted(set.intersection(*expected)))
+        basis = [set(row["selected"]) for row in family["alternatives"]]
+        self.assertEqual(
+            len(basis), len([p for p in expected if not any(q < p for q in expected)])
+        )
+        for p in range(64):
+            choice = {i for i in range(6) if p >> i & 1}
+            self.assertEqual(any(s <= choice for s in basis), choice in expected)
+
+    def test_zero_and_redundant_barriers(self):
+        from save_recovery import portfolio
+
+        self.spec["barriers"] = []
+        self.assertEqual(portfolio(self.spec)["safe_plans"], 0)
+        self.assertIsNone(portfolio(self.spec)["minimum_cost"])
+        self.assertEqual(portfolio(self.spec)["mandatory"], [])
+        self.spec["barriers"] = [
+            {"after": 1, "flush": ["right"], "cost": i + 1} for i in range(12)
+        ]
+        self.spec["saves"] = [[["right", "next"]]]
+        report = portfolio(self.spec)
+        self.assertEqual(report["safe_plans"], 4095)
+        self.assertEqual(len(report["alternatives"]), 12)
+        self.assertEqual(report["minimum_cost"], 1)
+        self.assertEqual(report["mandatory"], [])
+
+    def test_random_collision_patterns(self):
+        from random import Random
+        from save_recovery import portfolio
+
+        rng = Random(432)
+        for _ in range(50):
+            for save in self.spec["saves"]:
+                for write in save:
+                    write[1] = rng.choice(["left", "right", "full"])
+            report = portfolio(self.spec)
+            worlds = list(crashes(self.spec))
+            safe = sum("decoder" in analyze(self.spec, worlds, p) for p in range(64))
+            self.assertEqual(report["safe_plans"], safe)
+            self.assertEqual(report["minimum_cost"], synthesize(self.spec).get("cost"))
