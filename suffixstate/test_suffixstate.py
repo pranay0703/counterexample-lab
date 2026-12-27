@@ -1,3 +1,4 @@
+import json
 import unittest
 from copy import deepcopy
 from itertools import product
@@ -39,6 +40,24 @@ class UpgradeTests(unittest.TestCase):
         plan = compile_upgrade(spec)
         self.assertEqual((plan["tag_count"], plan["tag_bits"]), (3, 2))
         self.assertEqual(plan["collision"]["suffix"], [])
+
+    def test_long_product_cycle_uses_linear_size_examples(self):
+        def cycle(n):
+            return {
+                "initial": "0",
+                "steps": {str(i): {"tick": str((i + 1) % n)} for i in range(n)},
+            }
+
+        spec = {"old": cycle(63), "new": cycle(64)}
+        spec["new"]["read"] = {str(i): str(i) for i in range(64)}
+        plan = compile_upgrade(spec)
+        self.assertEqual(len(plan["rows"]), 63 * 64)
+        self.assertEqual(plan["tag_count"], 64)
+        self.assertEqual(plan["collision"]["histories"], [[], ["tick"] * 63])
+        self.assertIsNone(plan["rows"][0]["via"])
+        for prev, row in zip(plan["rows"][:-1], plan["rows"][1:], strict=True):
+            self.assertEqual(row["via"], {"from": prev["at"], "event": "tick"})
+        self.assertLess(len(json.dumps(plan)), 1_000_000)
 
     def test_invalid_target_and_alphabet(self):
         for row in [{"ship": "open"}, {"ship": "open", "flag": "gone"}]:

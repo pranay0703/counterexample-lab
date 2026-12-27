@@ -4,7 +4,6 @@ import argparse
 import json
 import sys
 from collections import deque
-from itertools import combinations
 from pathlib import Path
 
 DEMO = {
@@ -34,7 +33,7 @@ DEMO = {
 
 
 def labels(xs):
-    return all(isinstance(x, str) and x for x in xs)
+    return all(isinstance(x, str) and 1 <= len(x) <= 128 for x in xs)
 
 
 def validate(spec):
@@ -84,17 +83,25 @@ def residuals(steps, read, events):
 
 
 def reachable(start, advance, events):
-    """BFS yields the lexicographically first shortest word per pair."""
-    queue = deque([(start, ())])
+    """Yield a shortest-path tree using a single backlink per pair."""
+    queue = deque([(start, None, None, 0)])
     seen = {start}
     while queue:
-        pair, word = queue.popleft()
-        yield pair, word
-        for event in events:
-            target = advance(pair, event)
+        pair, previous, event, depth = queue.popleft()
+        yield pair, previous, event, depth
+        for symbol in events:
+            target = advance(pair, symbol)
             if target not in seen:
                 seen.add(target)
-                queue.append((target, word + (event,)))
+                queue.append((target, pair, symbol, depth + 1))
+
+
+def word_for(links, pair):
+    word = []
+    while links[pair] is not None:
+        pair, event = links[pair]
+        word.append(event)
+    return word[::-1]
 
 
 def compile_upgrade(spec):
@@ -110,51 +117,57 @@ def compile_upgrade(spec):
     # Class numbers are local to the old state. Reuse the same tag elsewhere.
     tags = {}
     representatives = {}
-    for (x, y), word in reachable((old["initial"], new["initial"]), advance, events):
-        bucket = tags.setdefault(x, {})
-        if classes[y] not in bucket:
-            tag = len(bucket)
-            bucket[classes[y]] = tag
-            representatives[x, tag] = (y, word)
+    links = {}
+    depths = {}
+    start = old["initial"], new["initial"]
 
     def location(x, y):
-        return [x, tags[x][classes[y]]]
+        return x, tags[x][classes[y]]
+
+    for (x, y), previous, event, depth in reachable(start, advance, events):
+        bucket = tags.setdefault(x, {})
+        if classes[y] not in bucket:
+            bucket[classes[y]] = len(bucket)
+            key = location(x, y)
+            representatives[key] = y
+            links[key] = None if previous is None else (location(*previous), event)
+            depths[key] = depth
 
     rows = []
-    for (x, tag), (y, word) in representatives.items():
+    for key, y in representatives.items():
+        x, _ = key
+        via = links[key]
         rows.append(
             {
-                "at": [x, tag],
-                "example": list(word),
+                "at": list(key),
+                "via": None if via is None else {"from": list(via[0]), "event": via[1]},
                 "read": read[y],
-                "steps": {e: location(*advance((x, y), e)) for e in events},
+                "steps": {e: list(location(*advance((x, y), e))) for e in events},
             }
         )
 
-    # Minimize combined history length first. A shortest distinguishing suffix
-    # may be empty if the two snapshots already disagree at migration time.
-    candidates = (
-        (len(u) + len(v), u, v, x, y, z)
-        for x, bucket in tags.items()
-        for i, j in combinations(bucket.values(), 2)
-        for y, u in [representatives[x, i]]
-        for z, v in [representatives[x, j]]
-    )
-    best = min(candidates, default=None)
+    # Tags arrive in BFS order. At each old state the first two distinct
+    # behavior classes therefore minimize the combined history length.
+    candidates = (x for x in tags if len(tags[x]) >= 2)
+    best = min(candidates, key=lambda x: depths[x, 0] + depths[x, 1], default=None)
     witness = None
     if best is not None:
-        _, u, v, x, y, z = best
+        x = best
+        y, z = representatives[x, 0], representatives[x, 1]
 
         def step_both(pair, e):
             return b[pair[0]][e], b[pair[1]][e]
 
-        for (lstate, rstate), suffix in reachable((y, z), step_both, events):
+        suffix_links = {}
+        for pair, previous, event, _ in reachable((y, z), step_both, events):
+            suffix_links[pair] = None if previous is None else (previous, event)
+            lstate, rstate = pair
             if read[lstate] != read[rstate]:
                 witness = {
                     "old_state": x,
-                    "histories": [list(u), list(v)],
+                    "histories": [word_for(links, (x, i)) for i in (0, 1)],
                     "prefix_reads": [read[y], read[z]],
-                    "suffix": list(suffix),
+                    "suffix": word_for(suffix_links, pair),
                     "final_reads": [read[lstate], read[rstate]],
                 }
                 break
@@ -163,7 +176,7 @@ def compile_upgrade(spec):
     return {
         "tag_count": count,
         "tag_bits": (count - 1).bit_length(),
-        "initial": location(old["initial"], new["initial"]),
+        "initial": list(location(*start)),
         "rows": rows,
         "collision": witness,
     }

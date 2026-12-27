@@ -24,7 +24,7 @@ The compiler finds **one extra bit** is necessary and sufficient. These are the 
 | closed, 0 | done | closed, 0 | closed, 0 |
 | closed, 1 | review | closed, 1 | closed, 1 |
 
-To run the table, index rows by `at`, start at `initial`, and replace the current pair with the row's `steps[event]` after each append. The row's `read` is the observable output. Each row includes an example event history.
+To run the table, index rows by `at`, start at `initial`, and replace the current pair with the row's `steps[event]` after each append. The row's `read` is the observable output. To recover a shortest example history for any row, follow its `via.from` references back to the initial row, where `via` is null. Collect each `via.event` and reverse the list. Each pointer targets an earlier row. This keeps the table compact even when a long path leads to thousands of distinct state pairs. Only the final collision report expands its two histories and suffix.
 
 **Backfill matters.** Store the tag from the beginning or rebuild it by replaying history. A non-null collision proves that some old snapshots cannot be upgraded from their state alone. A lost history cannot be decoded retroactively.
 
@@ -36,6 +36,6 @@ Then traverse the reachable product of old and new states. If one old snapshot c
 
 ## Scope
 
-Each of `old` and `new` needs an `initial` state and a total `steps` map from states to event-to-state maps. `new.read` maps every new state to an observable string. Use nonempty strings, at most 64 states per model and 16 distinct events. The old state must be fully exposed by the snapshot. Encode ignored events explicitly as self-loops. All event words are considered legal. Unbounded payloads, wall-clock reads, partial transitions and external effects are outside the model.
+Each of `old` and `new` needs an `initial` state and a total `steps` map from states to event-to-state maps. `new.read` maps every new state to an observable string. Use nonempty labels of up to 128 characters, at most 64 states per model and 16 distinct events. The old state must be fully exposed by the snapshot. Encode ignored events explicitly as self-loops. All event words are considered legal. Unbounded payloads, wall-clock reads, partial transitions and external effects are outside the model.
 
 [Event sourcing](https://learn.microsoft.com/en-gb/azure/architecture/patterns/event-sourcing) motivates the replay problem. The compiler applies classical finite-state partition refinement and breadth-first search to a specific question about retaining a fixed old state, with a minimum tag budget and replayable counterexample. The underlying algorithms are established.
