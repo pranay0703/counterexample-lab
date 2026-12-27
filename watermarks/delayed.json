@@ -1,0 +1,27 @@
+{
+  "ends": [10, 20],
+  "producers": {
+    "orders": [
+      ["advance", "mark", 20],
+      ["high", "data", 14, 3],
+      ["low", "data", 4, 2]
+    ],
+    "returns": [
+      ["pause", "idle"],
+      ["back", "resume"],
+      ["refund", "data", 3, 5],
+      ["first", "mark", 10],
+      ["last", "mark", 20]
+    ]
+  },
+  "before": [],
+  "fences": [
+    ["back", "advance", 2],
+    ["low", "first", 2],
+    ["low", "refund", 3],
+    ["high", "first", 1],
+    ["first", "advance", 1],
+    ["low", "pause", 1],
+    ["refund", "advance", 3]
+  ]
+}
