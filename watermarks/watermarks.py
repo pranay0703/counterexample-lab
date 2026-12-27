@@ -170,6 +170,77 @@ def attainable(stream, runs):
     }
 
 
+def plan(stream, runs, fences):
+    """Aggregate over supersets of satisfied fences to evaluate each plan exactly."""
+    if not isinstance(fences, list) or len(fences) > 12:
+        raise ValueError("expected up to 12 candidate fences")
+    for f in fences:
+        if (
+            not isinstance(f, list)
+            or len(f) != 3
+            or f[0] not in stream.events
+            or f[1] not in stream.events
+            or not integer(f[2])
+            or f[2] <= 0
+        ):
+            raise ValueError("a fence is [before, after, positive cost]")
+    width = 1 << len(fences)
+    counts = [0] * width
+    bad = [None] * width
+    example = [None] * width
+    for run in runs:
+        position = {name: i for i, name in enumerate(run.order)}
+        mask = sum(
+            1 << i for i, (a, b, _) in enumerate(fences) if position[a] < position[b]
+        )
+        counts[mask] += 1
+        example[mask] = run
+        if run.lost:
+            bad[mask] = run
+    # A plan accepts every schedule which obeys at least its required edges.
+    # Propagate each superset down once per missing bit in a fixed order.
+    for i in range(len(fences)):
+        bit = 1 << i
+        for mask in range(width):
+            if mask & bit:
+                continue
+            counts[mask] += counts[mask | bit]
+            bad[mask] = bad[mask] or bad[mask | bit]
+            example[mask] = example[mask] or example[mask | bit]
+
+    def score(mask):
+        chosen = [i for i in range(len(fences)) if mask & (1 << i)]
+        return sum(fences[i][2] for i in chosen), len(chosen), chosen
+
+    audit = {"cyclic": counts.count(0), "lossy": sum(s is not None for s in bad)}
+    valid = [m for m in range(width) if counts[m] and bad[m] is None]
+    audit["lossless"] = len(valid)
+    if not valid:
+        # Every possible plan retaining a given lossless delivery can only
+        # require edges it obeys. Exhibit a lossy delivery obeying them too.
+        conflicts = []
+        for m in range(width):
+            if not counts[m] or any(
+                counts[m | (1 << i)] for i in range(len(fences)) if not m & (1 << i)
+            ):
+                continue
+            conflicts.append({"satisfied": score(m)[2], "loss": witness(bad[m])})
+        return {"status": "impossible", "plans": audit, "maximal_conflicts": conflicts}
+    best = min(valid, key=score)
+    cost, _, chosen = score(best)
+    return {
+        "status": "lossless",
+        "plans": audit,
+        "selected": chosen,
+        "cost": cost,
+        "schedules": counts[best],
+        "example": witness(example[best]),
+        "drop_tests": [
+            {"without": i, "loss": witness(bad[best ^ (1 << i)])} for i in chosen
+        ],
+    }
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("file", help="JSON file or demo")
@@ -189,7 +260,9 @@ def main():
             trace = []
             report = {**witness(stream.replay(args.order, trace)), "trace": trace}
         else:
-            report = attainable(stream, stream.schedules())
+            runs = stream.schedules()
+            report = attainable(stream, runs)
+            report["plan"] = plan(stream, runs, spec.get("fences", []))
         print(json.dumps(report, indent=2))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         p.error(str(exc))

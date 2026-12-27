@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from watermarks import Stream, attainable
+from watermarks import Stream, attainable, plan
 
 DEMO = Path(__file__).with_name("delayed.json")
 
@@ -57,3 +57,73 @@ class DeliveryTests(unittest.TestCase):
         self.spec["producers"]["orders"].append(["earlier", "mark", 12])
         with self.assertRaises(ValueError):
             Stream(self.spec)
+
+
+class FenceTests(unittest.TestCase):
+    def setUp(self):
+        self.spec = json.loads(DEMO.read_text())
+        self.stream = Stream(self.spec)
+        self.runs = self.stream.schedules()
+        self.fences = self.spec["fences"]
+
+    def test_every_plan_against_rebuilt_dag(self):
+        result = plan(self.stream, self.runs, self.fences)
+        feasible = []
+        cyclic = 0
+        for mask in range(128):
+            chosen = [i for i in range(7) if mask & (1 << i)]
+            altered = self.spec | {"before": [self.fences[i][:2] for i in chosen]}
+            dag = Stream(altered)
+            runs = [dag.replay(order) for order in dag.orders()]
+            if not runs:
+                cyclic += 1
+            elif all(not run.lost for run in runs):
+                feasible.append(
+                    (sum(self.fences[i][2] for i in chosen), len(chosen), chosen)
+                )
+        self.assertEqual(result["plans"]["cyclic"], cyclic)
+        self.assertEqual(result["plans"]["lossless"], len(feasible))
+        self.assertEqual(min(feasible), (4, 2, [0, 1]))
+        self.assertEqual(result["selected"], [0, 1])
+        for drop in result["drop_tests"]:
+            run = self.stream.replay(drop["loss"]["order"])
+            self.assertTrue(run.lost)
+            a, b, _ = self.fences[1 - drop["without"]]
+            self.assertLess(run.order.index(a), run.order.index(b))
+
+    def test_maximal_conflicts_cover_every_order(self):
+        fences = self.fences[3:6]
+        result = plan(self.stream, self.runs, fences)
+        self.assertEqual(result["status"], "impossible")
+
+        def satisfied(run):
+            return {
+                i
+                for i, (a, b, _) in enumerate(fences)
+                if run.order.index(a) < run.order.index(b)
+            }
+
+        covers = []
+        for row in result["maximal_conflicts"]:
+            run = self.stream.replay(row["loss"]["order"])
+            self.assertTrue(run.lost)
+            self.assertEqual(satisfied(run), set(row["satisfied"]))
+            covers.append(satisfied(run))
+        self.assertTrue(
+            all(any(satisfied(run) <= m for m in covers) for run in self.runs)
+        )
+
+    def test_zero_sum_drops_count_as_loss(self):
+        stream = Stream(
+            {
+                "ends": [5],
+                "producers": {
+                    "p": [["x", "mark", 5], ["y", "data", 4, 7], ["z", "data", 4, -7]]
+                },
+            }
+        )
+        self.assertEqual(plan(stream, stream.schedules(), [])["status"], "impossible")
+
+    def test_empty_optimum(self):
+        stream = Stream({"ends": [5], "producers": {"p": [["x", "data", 4, 1]]}})
+        self.assertEqual(plan(stream, stream.schedules(), [])["cost"], 0)
