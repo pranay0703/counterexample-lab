@@ -3,6 +3,7 @@
 import argparse
 import json
 from dataclasses import dataclass
+from heapq import heappop, heappush
 from itertools import product
 from pathlib import Path
 
@@ -134,6 +135,11 @@ def analyze(spec, worlds, selected):
                 "conflict": {
                     "visible": dict(zip(slots, c.visible, strict=True)),
                     "cuts": [evidence(slots, w) for w in core],
+                    "blocking_barriers": [
+                        i
+                        for i in range(len(spec["barriers"]))
+                        if any(w.excluded_by & (1 << i) for w in core)
+                    ],
                 }
             }
     return {
@@ -145,6 +151,51 @@ def analyze(spec, worlds, selected):
     }
 
 
+def synthesize(spec):
+    """Best-first search. Any valid extension must exclude at least one conflicting cut."""
+    worlds = list(crashes(spec))
+    barriers = spec["barriers"]
+    all_selected = (1 << len(barriers)) - 1
+    strongest = analyze(spec, worlds, all_selected)
+    if "conflict" in strongest:
+        return {"status": "impossible", "even_with_all": strongest["conflict"]}
+
+    pending = [(0, 0, ())]
+    seen = {0}
+    tested = 0
+    while pending:
+        cost, size, chosen = heappop(pending)
+        selected = sum(1 << i for i in chosen)
+        tested += 1
+        report = analyze(spec, worlds, selected)
+        if "decoder" in report:
+            return {
+                "status": "safe",
+                "selected": list(chosen),
+                "cost": cost,
+                "plans_examined": tested,
+                **report,
+                "drop_tests": [
+                    {
+                        "without": i,
+                        "conflict": analyze(spec, worlds, selected ^ (1 << i))[
+                            "conflict"
+                        ],
+                    }
+                    for i in chosen
+                ],
+            }
+        for i in report["conflict"]["blocking_barriers"]:
+            new = selected | (1 << i)
+            if new not in seen:
+                seen.add(new)
+                heappush(
+                    pending,
+                    (cost + barriers[i]["cost"], size + 1, tuple(sorted((*chosen, i)))),
+                )
+    raise AssertionError("strongest plan was feasible")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("file", help="JSON scenario or demo")
@@ -152,7 +203,7 @@ def main():
         "--check",
         nargs="*",
         type=int,
-        default=[],
+        default=None,
         help="selected zero-based barrier indices",
     )
     args = p.parse_args()
@@ -163,10 +214,13 @@ def main():
             else Path(args.file)
         )
         spec = json.loads(path.read_text(encoding="utf-8"))
-        worlds = list(crashes(spec))
-        if any(not 0 <= i < len(spec["barriers"]) for i in args.check):
-            raise ValueError("unknown barrier index")
-        report = analyze(spec, worlds, sum(1 << i for i in set(args.check)))
+        if args.check is None:
+            report = synthesize(spec)
+        else:
+            worlds = list(crashes(spec))
+            if any(not 0 <= i < len(spec["barriers"]) for i in args.check):
+                raise ValueError("unknown barrier index")
+            report = analyze(spec, worlds, sum(1 << i for i in set(args.check)))
         print(json.dumps(report, indent=2))
     except (ValueError, TypeError, KeyError, OSError) as exc:
         p.error(str(exc))
