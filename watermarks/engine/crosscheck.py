@@ -50,10 +50,20 @@ def require(condition, label):
         raise ValueError(label)
 
 
-def check(spec, result):
+def check(spec, result, losses):
     stream = ref.Stream(spec)
     runs = stream.schedules()
     fences = spec.get("fences", [])
+    dropped = {
+        name: 0 for name, (_, kind, _) in stream.events.items() if kind == "data"
+    }
+    for run in runs:
+        for name in run.lost:
+            dropped[name] += 1
+    require(
+        losses["schedules"] == len(runs) and losses["dropped_orders"] == dropped,
+        "per-record losses",
+    )
     expected = ref.attainable(stream, runs)
     plan = ref.plan(stream, runs, fences)
     for field in ("schedules", "lossless"):
@@ -139,7 +149,12 @@ def main():
                 result = json.loads(
                     subprocess.check_output([args.binary.resolve(), source], timeout=10)
                 )
-                check(spec, result)
+                losses = json.loads(
+                    subprocess.check_output(
+                        [args.binary.resolve(), "--losses", source], timeout=10
+                    )
+                )
+                check(spec, result, losses)
             except (ValueError, subprocess.SubprocessError) as exc:
                 raise RuntimeError(f"case {i}: {spec}") from exc
     print(

@@ -42,3 +42,13 @@ A superset transform over final fence masks counts every plan, including cyclic 
 `stats.states` counts all distinct prefixes **after merging**, including the initial state. `stats.transitions` counts legal one-event expansions of merged states and `stats.peak_layer` is the largest frontier. Two adjacent frontiers and the new layer's index can be resident together. These counts do not measure elapsed time. Large outcome spaces can still be exponential. A run exceeding 60,000 states in one layer, 3,000,000 transitions or 4,096 joint outputs fails without a partial count.
 
 The differential check uses two fixtures and 128 seeded small cases. It compares counts, all joint frequencies, extrema, policy costs and the feasibility audit. It replays each returned witness through the Python reference, including counterexamples after removing constraints. The stress fixture exceeds the reference's ten-event budget and is checked separately by the combinatorial identities above.
+
+## Which individual record is at risk?
+
+```sh
+./window-count --losses stress.json
+```
+
+This second query counts, for each data ID, all legal deliveries in which it is dropped. It observes base dependencies and leaves **every optional fence unselected**. In the stress case, each correction is dropped in exactly 93,117,809,865,970,311,557,007,600 orders. These marginals overlap. They cannot be added to obtain a count of lossy schedules. No probability distribution on orders is assumed.
+
+The query discards output sums, earlier losses and fence masks from the state. First memoize how many suffixes complete each reachable pair of producer cursors and closed-window count. Then sweep forward by depth, counting prefixes. For an edge dropping a particular record, multiply its incoming prefix count by the destination's suffix count. Every complete delivery containing that loss crosses exactly one such edge. The two passes share 28,561 states on this fixture. The reported transition count counts each reachable transition once. At 250,000 states the query refuses further growth.
