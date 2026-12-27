@@ -33,3 +33,18 @@ The zero-based observed frontier is `[[0,2],[2,0]]`. Neither pair has a differen
 - A full scan requires linear, diverging histories and at most 256 pairs. At most 1 + m + n + mn checks run serially. One tree is materialized per check, so budget for repository size. A single-pair replay evaluates the specified commits directly.
 
 [Crystal](https://homes.cs.washington.edu/~mernst/pubs/speculative-merge-tr100301.pdf) investigated speculative merges. [Higher-order merge analysis](https://aip.ifi.uni-heidelberg.de/fileadmin/papers/2020/ICST2020-merge-conflicts-final.pdf) studies semantic interactions. This experiment asks for the complete bounded grid, its incomparable earliest failures and isolated recurrences even when tip tests pass.
+
+## Which snapshots must leave a release matrix?
+
+Suppose users can combine any published snapshot from one branch with any snapshot from the other. Withdrawing a snapshot removes its row or column. The underlying Git history stays intact.
+
+```sh
+python3 mergegrid.py demo > matrix.json
+python3 deferrals.py matrix.json > plan.json
+```
+
+With unit costs the demo needs two withdrawals. Supply `--weights costs.json` mapping **every** commit ID to a nonnegative integer. The default covers every nonpassing result. With `--observed` only known failures require coverage. Check the separate `inconclusive` list before interpreting that weaker plan.
+
+A minimum cut solves weighted bipartite vertex cover. Source-to-row and column-to-sink capacities are withdrawal costs. Every required pair has a row-to-column arc more expensive than removing everything. A minimum cut therefore removes one endpoint of every required pair. After max flow, source descendants must stay on the source side in every minimum cut, and sink ancestors must stay on the sink side. The smallest and largest such source sides both give minimum cuts. This classifies each withdrawal as forced, optional or never, even at zero cost. Optional choices can depend on each other.
+
+These are individual published **snapshots**. Dropping a commit from a branch and rebuilding descendants changes their bytes and requires new checks.
