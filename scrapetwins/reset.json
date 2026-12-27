@@ -1,0 +1,28 @@
+{
+  "ticks": 4,
+  "latencies": [
+    1,
+    2,
+    3,
+    6
+  ],
+  "reset_before": [
+    3
+  ],
+  "scrapes": [
+    4
+  ],
+  "buckets": [
+    5
+  ],
+  "extra_scrapes": [
+    1,
+    2,
+    3
+  ],
+  "extra_buckets": [
+    2
+  ],
+  "slow_above": 2,
+  "max_slow": 0
+}
