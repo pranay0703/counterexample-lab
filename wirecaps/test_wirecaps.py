@@ -39,3 +39,37 @@ class Tests(unittest.TestCase):
     def test_bounds(self):
         with self.assertRaises(ValueError):
             solve({"atoms": ["ab"] * 7, "files": []})
+
+    def test_simultaneous_repair(self):
+        spec = deepcopy(DEMO)
+        for f in spec["files"]:
+            f["cap"] = 1
+        out = solve(spec)
+        self.assertEqual(out["relax_one"], {0: None, 1: None})
+        plan = out["minimum_extra_bytes"]
+        self.assertEqual(plan["increase"], [6, 6])
+        self.assertEqual(plan["total"], 12)
+        self.assertEqual(plan["order"], (1, 0))
+        dictionary = bytes.fromhex(plan["dictionary_hex"])
+        for f, delta in zip(spec["files"], plan["increase"], strict=True):
+            self.assertEqual(
+                len(encode(f["text"].encode(), dictionary)), f["cap"] + delta
+            )
+
+    def test_joint_minimum_against_all_smaller_budget_allocations(self):
+        # Search cap assignments directly, independently of shortfall ranking.
+        from itertools import product
+
+        for caps in product(range(4, 7), repeat=2):
+            spec = deepcopy(DEMO)
+            for f, cap in zip(spec["files"], caps, strict=True):
+                f["cap"] = cap
+            plan = solve(spec)["minimum_extra_bytes"]
+            self.assertEqual(plan["total"], sum(plan["increase"]))
+            for total in range(plan["total"] + 1):
+                for i in range(total + 1):
+                    spec["files"][0]["cap"] = caps[0] + i
+                    spec["files"][1]["cap"] = caps[1] + total - i
+                    if "solution" in solve(spec):
+                        self.assertEqual(plan["total"], total)
+                        self.assertLessEqual(max(plan["increase"]), max(i, total - i))

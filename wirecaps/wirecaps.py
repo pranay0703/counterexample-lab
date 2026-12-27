@@ -93,6 +93,27 @@ def solve(spec, base=Path(".")):
         report["dictionary_hex"] = materialize(solution["order"]).hex()
         return report
 
+    # For a fixed dictionary, exceeding file i's shortfall cannot help
+    # any other file. The coordinatewise minimum feasible cap increases
+    # therefore suffice to optimize over all possible relaxation vectors.
+    def shortfall(row):
+        return [
+            max(0, size - cap) for size, cap in zip(row["sizes"], caps, strict=True)
+        ]
+
+    def rank(row):
+        amounts = shortfall(row)
+        # Ties fall through to the existing dictionary preference via stable min.
+        return sum(amounts), max(amounts), row["failure_mask"].bit_count()
+
+    repair = min(rows, key=rank)
+    report["minimum_extra_bytes"] = {
+        "total": rank(repair)[0],
+        "increase": shortfall(repair),
+        "dictionary_hex": materialize(repair["order"]).hex(),
+        "order": repair["order"],
+        "sizes": repair["sizes"],
+    }
     masks = sorted({r["failure_mask"] for r in rows})
     for count in range(1, len(files) + 1):
         for subset in combinations(range(len(files)), count):

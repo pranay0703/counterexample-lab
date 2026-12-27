@@ -21,3 +21,9 @@ On zlib 1.2.12 the two packets normally take 17 and 16 bytes. Concatenate the at
 [FemtoZip](https://github.com/gtoubassi/femtozip) explores shared dictionaries for small documents. [Zstandard](https://github.com/facebook/zstd/blob/dev/programs/README.md) supports dictionary training. This tool instead audits a bounded DEFLATE vocabulary against simultaneous packet limits.
 
 Run `python3 -m unittest` in this directory.
+
+## When no single concession works
+
+On failure, `minimum_extra_bytes` gives an exact joint repair. It minimizes the sum of all cap increases, then the largest individual increase, then the number of changed frames. Remaining ties use the same dictionary ordering as a feasible search. For each dictionary the only increases worth considering are the positive differences between measured sizes and current caps. Any feasible vector for that dictionary must cover each difference.
+
+For example, set both demo limits to one byte. Neither limit can fix the problem alone. The two best orders both need twelve extra bytes in total. The reversed dictionary wins because increasing both limits by six is more balanced than increasing one by five and the other by seven. Use the returned `dictionary_hex` and the corresponding `sizes` to replay the proposal. Caps are independent and the tool leaves the specification unchanged.
