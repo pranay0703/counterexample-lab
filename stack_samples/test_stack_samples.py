@@ -144,3 +144,25 @@ class SamplingGaps(unittest.TestCase):
             "samples": [["r"], ["r", "a"], ["r", "b"], ["r"], ["r"]],
         }
         self.assertEqual(timelines(spec), [])
+
+
+class Partitions(unittest.TestCase):
+    def test_noncontiguous_groups_and_fixed_ties(self):
+        from stack_samples import plan
+
+        r, x, y = ("r",), ("r", "x"), ("r", "y")
+        paths = [(r, v, v, v, r) for v in (x, y, x, y)]
+        result = plan(paths, [0, 1, 2, 3, 4])
+        self.assertEqual(result["fixed"], (1,))
+        self.assertEqual(result["adaptive_depth"], 1)
+        self.assertEqual(result["policy"]["tick"], 1)
+        self.assertEqual([b["stack"] for b in result["policy"]["branches"]], [x, y])
+
+    def test_equal_labels_need_no_distinction(self):
+        from stack_samples import plan
+
+        r, x, y = ("r",), ("r", "x"), ("r", "y")
+        result = plan([(r, v, r) for v in (x, y)], [])
+        self.assertEqual(
+            result, {"fixed": (), "adaptive_depth": 0, "policy": {"hot": ("r",)}}
+        )

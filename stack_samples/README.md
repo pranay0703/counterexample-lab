@@ -37,3 +37,10 @@ For adaptive sampling, the cost is zero when the hot set is already determined. 
 The search can grow exponentially. Limit the input to 100 kB, eight functions, 150,000 traversal visits, at most 1,024 paths and 20,000 adaptive states. A limit error means the search was inconclusive.
 
 [Call-stack sampling](https://www.cs.rice.edu/~johnmc/papers/csprof-ics05.pdf) and [an empirical study of Java profiler accuracy](https://doi.org/10.1145/3617651.3622985) motivate the measurement problem. This experiment asks which winner sets remain logically possible under exact sparse observations and how many retained frames suffice to distinguish them.
+
+The planner stores each stack reply as a bit set over timeline IDs.
+An intersection restricts any reply to the histories still possible.
+The adaptive search skips a candidate once a single branch costs at
+least as much as the current earliest minimizer. See the [CPython trace
+comparison](../benchmarks/signals/) for an independent planner that groups
+the original tuples directly.

@@ -160,68 +160,88 @@ def ambiguity(paths):
 
 
 def plan(paths, probes):
+    """Build one partition per probe and restrict it by integer intersection."""
     labels = list(map(winners, paths))
+    same = {}
+    observations = {tick: {} for tick in probes}
+    seen = {}
+    for i, (path, label) in enumerate(zip(paths, labels, strict=True)):
+        signature = tuple(path[t] for t in probes)
+        other = seen.setdefault(signature, i)
+        if labels[other] != label:
+            return {"impossible": [witness(paths[other]), witness(path)]}
+        same[label] = same.get(label, 0) | (1 << i)
+        for tick, groups in observations.items():
+            stack = path[tick]
+            groups[stack] = groups.get(stack, 0) | (1 << i)
 
-    def collision(ticks):
-        first = {}
-        for i, path in enumerate(paths):
-            key = tuple(path[t] for t in ticks)
-            j = first.setdefault(key, i)
-            if labels[i] != labels[j]:
-                return [witness(paths[j]), witness(path)]
-        return None
+    root = (1 << len(paths)) - 1
+    groups = {t: tuple(g.values()) for t, g in observations.items() if len(g) > 1}
 
-    twins = collision(probes)
-    if twins:
-        return {"impossible": twins}
+    def known(mask):
+        return mask & same[labels[mask.bit_length() - 1]] == mask
+
+    # A fixed schedule resolves the hot set iff every cell of its joint
+    # partition lies entirely inside one of the hot-set classes.
+    def separates(mask, schedule):
+        if known(mask):
+            return True
+        if not schedule:
+            return False
+        tick, *rest = schedule
+        return all(
+            separates(child, rest) for group in groups[tick] if (child := mask & group)
+        )
 
     fixed = next(
         subset
-        for k in range(len(probes) + 1)
-        for subset in combinations(probes, k)
-        if collision(subset) is None
+        for size in range(len(groups) + 1)
+        for subset in combinations(groups, size)
+        if separates(root, subset)
     )
-    # A tick already asked is constant in its descendants. Dropping all
-    # constant ticks makes the set of surviving timelines a complete state.
+
     choices = {}
 
     @cache
-    def depth(ids):
+    def depth(mask):
         if depth.cache_info().misses > 20000:
             raise ValueError("adaptive search exceeded 20,000 states")
-        if all(labels[i] == labels[ids[0]] for i in ids):
+        if known(mask):
             return 0
         best = len(probes) + 1
-        for tick in probes:
-            children = {}
-            for i in ids:
-                children.setdefault(paths[i][tick], []).append(i)
-            if len(children) == 1:
-                continue
-            cost = 1 + max(depth(tuple(group)) for group in children.values())
-            if cost < best:
+        for tick, parts in groups.items():
+            # Keep the earliest minimizer. If even one branch cannot
+            # improve the current choice, the rest are immaterial.
+            cost = 0
+            for part in parts:
+                child = mask & part
+                if not child:
+                    continue
+                if child == mask:
+                    break
+                cost = max(cost, 1 + depth(child))
+                if cost >= best:
+                    break
+            else:
                 best = cost
-                choices[ids] = tick
-                if best == 1:
+                choices[mask] = tick
+                if cost == 1:
                     break
         return best
 
-    def tree(ids):
-        if not depth(ids):
-            return {"hot": labels[ids[0]]}
-        tick = choices[ids]
-        groups = {}
-        for i in ids:
-            groups.setdefault(paths[i][tick], []).append(i)
+    def tree(mask):
+        if not depth(mask):
+            return {"hot": labels[mask.bit_length() - 1]}
+        tick = choices[mask]
         return {
             "tick": tick,
             "branches": [
-                {"stack": stack, "then": tree(tuple(group))}
-                for stack, group in sorted(groups.items())
+                {"stack": stack, "then": tree(child)}
+                for stack, part in sorted(observations[tick].items())
+                if (child := mask & part)
             ],
         }
 
-    root = tuple(range(len(paths)))
     return {"fixed": fixed, "adaptive_depth": depth(root), "policy": tree(root)}
 
 
