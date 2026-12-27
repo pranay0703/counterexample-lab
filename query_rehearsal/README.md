@@ -32,3 +32,19 @@ Copy the example's shape. Each table lists bare column names without type affini
 The search allows four tables, 12 columns per table, ten total input rows (1,024 subsets), four indexes per configuration, 4,096 characters per SELECT and 4 KiB per input string or BLOB. Each measured execution allows 50,000 progress calls and at most 256 rows with a 64 KiB budget for encoded cell tags and values. Files are limited to 2 MB.
 
 [APOLLO](https://www.vldb.org/pvldb/vol13/p57-jung.pdf) studies regression detection and query reduction. [SQLancer](https://github.com/sqlancer/sqlancer/blob/main/docs/QueryPlanGuidance.md) explores query plan diversity. This experiment fixes the query and searches **row subsets** under simultaneous answer, plan and work constraints.
+
+## Audit a reduction against the source
+
+```sh
+python3 query_rehearsal.py demo > report.json
+python3 query_rehearsal.py demo --verify report.json
+```
+
+A reduced fixture can replay perfectly even if it contains extra rows or an
+edited query. Give the checker your **trusted original** as the first argument.
+It builds every smaller row selection from that source using integer masks,
+then checks the first admissible selection at the reported size, including
+the tie break, typed measurements and exclusion histogram. SQL embedded in
+the report is compared as data. Only the trusted source runs. The checker
+shares the SQLite measurement path and acceptance rules with the reducer,
+so both depend on the same engine version and build.

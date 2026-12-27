@@ -90,28 +90,107 @@ def replay(report):
     return {"status": "reproduced", "sqlite_version": VERSION, "measurements": result}
 
 
+def encoded(value):
+    return json.dumps(value, sort_keys=True, allow_nan=False)
+
+
+def verify(spec, report):
+    """Reconstruct each candidate from trusted rows, ignoring the report's SQL."""
+    if report["sqlite_version"] != VERSION:
+        raise ValueError("SQLite version mismatch")
+    original = compare(spec)
+    threshold = spec["min_step_delta"]
+    if rejection(original, original, threshold):
+        raise ValueError("source does not reproduce the regression")
+    if encoded(original) != encoded(report["original"]):
+        raise ValueError("source measurements changed")
+    keys = [
+        (name, i)
+        for name in sorted(spec["tables"])
+        for i in range(len(spec["tables"][name]["rows"]))
+    ]
+    # A cardinality layer is tiny (at most 252 masks). Reconstruct the
+    # declared lexicographic tie break independently of combinations().
+    layers = [[] for _ in range(len(keys) + 1)]
+    for mask in range(1 << len(keys)):
+        layers[mask.bit_count()].append(
+            [k for i, k in enumerate(keys) if mask & (1 << i)]
+        )
+    audit = []
+    checked = 0
+    for size, layer in enumerate(layers):
+        reasons = dict.fromkeys(
+            ("answer", "baseline_plan", "candidate_plan", "delta"), 0
+        )
+        audit.append({"size": size, "excluded": reasons})
+        for ids in sorted(layer):
+            selected = {
+                name: {i for table, i in ids if table == name}
+                for name in spec["tables"]
+            }
+            fixture = spec | {
+                "tables": {
+                    name: table
+                    | {"rows": [table["rows"][i] for i in sorted(selected[name])]}
+                    for name, table in spec["tables"].items()
+                }
+            }
+            measured = compare(fixture)
+            checked += 1
+            issue = rejection(measured, original, threshold)
+            if issue:
+                reasons[issue] += 1
+                continue
+            for field, expected in {
+                "retained": ids,
+                "fixture": fixture,
+                "original_rows": len(keys),
+                "kept_rows": size,
+                "reduced": measured,
+                "delta": measured["delta"],
+                "audit": audit,
+            }.items():
+                if encoded(report[field]) != encoded(expected):
+                    raise ValueError(f"unverified reduction field: {field}")
+            return {
+                "status": "verified",
+                "candidates_checked": checked,
+                "minimum_rows": size,
+                "sqlite_version": VERSION,
+            }
+    raise ValueError("no admissible subset")
+
+
+def read_input(name):
+    path = Path(__file__).with_name("listing.json") if name == "demo" else Path(name)
+    if path.stat().st_size > 2_000_000:
+        raise ValueError("input exceeds 2 MB")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "input", help="trusted JSON fixture, demo, or a saved report with --replay"
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--replay",
         action="store_true",
-        help="remeasure a saved reduced fixture at the recorded SQLite version",
+        help="remeasure a trusted report without checking minimality",
+    )
+    mode.add_argument(
+        "--verify",
+        metavar="REPORT",
+        help="audit REPORT using only SQL from the trusted input",
     )
     args = parser.parse_args()
     try:
-        path = (
-            Path(__file__).with_name("listing.json")
-            if args.input == "demo"
-            else Path(args.input)
-        )
-        if path.stat().st_size > 2_000_000:
-            raise ValueError("input exceeds 2 MB")
-        data = json.loads(path.read_text())
-        print(
-            json.dumps(replay(data) if args.replay else reduce_fixture(data), indent=2)
-        )
+        data = read_input(args.input)
+        if args.verify:
+            result = verify(data, read_input(args.verify))
+        else:
+            result = replay(data) if args.replay else reduce_fixture(data)
+        print(json.dumps(result, indent=2))
     except (ValueError, TypeError, KeyError, sqlite3.Error, OSError) as error:
         parser.error(str(error))
