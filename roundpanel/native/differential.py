@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from native import compare_kernels, count  # noqa: E402
+from native import compare_kernels, compare_panels, count, encode  # noqa: E402
 
 from roundpanel import evaluate, trees  # noqa: E402
 
@@ -89,6 +89,30 @@ def reject_bad_inputs(engine):
         )
 
 
+def check_groups(engine, panels):
+    groups = [
+        ([r["x"] for r in rows], {"total": [r["sum"] for r in rows]})
+        for rows in panels[::16]
+    ]
+    grouped = compare_panels(groups, engine)
+    for result, (inputs, targets) in zip(grouped, groups, strict=True):
+        check(
+            result == compare_kernels(inputs, targets, engine), "group order mismatch"
+        )
+    good = encode(panels[0]) + "0\n"
+    for data in [
+        "0",
+        "9",
+        "2\n" + good,
+        "1\n" + good + "x",
+        "1\n" + encode(panels[0]) + "32",
+    ]:
+        run = subprocess.run(
+            [engine, "--panels"], input=data, text=True, capture_output=True, timeout=10
+        )
+        check(run.returncode == 1 and not run.stdout, "incomplete group accepted")
+
+
 def main(engine):
     panels = list(generated())
     panels.extend(
@@ -132,6 +156,7 @@ def main(engine):
                 report["compatible_count"] == archived["compatible"][name][group],
                 "wrong archived window count",
             )
+    check_groups(engine, panels)
     analytic(engine)
     reject_bad_inputs(engine)
     stress = json.loads((ROOT / "stress.json").read_text())

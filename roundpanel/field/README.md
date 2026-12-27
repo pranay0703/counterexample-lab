@@ -1,4 +1,4 @@
-# Thirty-two years, twelve possible addition trees
+# Thirty-two years, twelve addition trees that fit NumPy
 
 A perfectly rounded answer can be impossible for a particular arithmetic model. In the [recorded run](macos-arm64.json), Python's `math.fsum` agreed with the correctly rounded result for every year. Still, **no fixed ordered binary addition tree** explains those 32 outputs. NumPy differed from correct rounding in four years, yet twelve trees explain every one of its outputs. Accuracy and compatibility are separate questions.
 
@@ -10,7 +10,7 @@ The source is [Trends in Atmospheric Carbon Dioxide](https://gml.noaa.gov/ccgg/t
 
 ## Results on one ARM64 Mac
 
-Each call received a single contiguous twelve-element binary64 vector. The reference rounded the exact rational sum of **binary64 inputs** once, using Python’s `Fraction`. A correct result here means equality with that reference. Every observed discrepancy was one unit in the last place. The differences are tiny compared with the source precision.
+Each reducer received the same twelve binary64 values in month order. NumPy and PyTorch used contiguous arrays or tensors. The two Python reducers consumed lists. The reference rounded the exact rational sum of **binary64 inputs** once, using Python’s `Fraction`. A correct result here means equality with that reference. Every observed discrepancy was one unit in the last place. The differences are tiny compared with the source precision.
 
 | Reducer | Years correctly rounded | Matching trees in each consecutive eight-year group | All 32 years | First year ruling out all survivors |
 |---|---:|---|---:|---|

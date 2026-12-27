@@ -75,8 +75,8 @@ def verify(panel, report):
     return stack[0]
 
 
-def compare_kernels(inputs, targets, engine):
-    """Count every target vector on one shared panel and replay each witness."""
+def _encode_targets(inputs, targets):
+    """Preserve the target order across payload generation and replay."""
     if not isinstance(targets, dict) or not 1 <= len(targets) <= 32:
         raise ValueError("expected 1..32 named targets")
     if not isinstance(inputs, list) or not 1 <= len(inputs) <= 32:
@@ -92,25 +92,47 @@ def compare_kernels(inputs, targets, engine):
     payload = encode(first) + str(len(extra)) + "\n"
     for rows in extra:
         payload += " ".join(struct.pack(">d", r["sum"]).hex() for r in rows) + "\n"
+    return payload, panels
+
+
+def _run(engine, payload, *args):
     result = subprocess.run(
-        [engine, "--batch"], input=payload, capture_output=True, text=True, timeout=30
+        [engine, *args], input=payload, capture_output=True, text=True, timeout=30
     )
     if result.returncode:
         raise ValueError(result.stderr.strip() or "interval counter failed")
-    reports = dict(zip(panels, json.loads(result.stdout), strict=True))
+    return json.loads(result.stdout)
+
+
+def _replay(panels, raw):
+    reports = dict(zip(panels, raw, strict=True))
     for name, report in reports.items():
         report["witness"] = verify(panels[name], report)
         del report["postfix"]
     return reports
 
 
+def compare_kernels(inputs, targets, engine):
+    """Count every target vector on one shared panel and replay each witness."""
+    payload, panels = _encode_targets(inputs, targets)
+    return _replay(panels, _run(engine, payload, "--batch"))
+
+
+def compare_panels(groups, engine):
+    """Share one launch across independent panels, each with its own targets."""
+    if not isinstance(groups, list) or not 1 <= len(groups) <= 8:
+        raise ValueError("expected 1..8 panels")
+    encoded = [_encode_targets(inputs, targets) for inputs, targets in groups]
+    request = f"{len(groups)}\n" + "".join(data for data, _ in encoded)
+    raw = _run(engine, request, "--panels")
+    return [
+        _replay(panels, result)
+        for (_, panels), result in zip(encoded, raw, strict=True)
+    ]
+
+
 def count(panel, engine):
-    result = subprocess.run(
-        [engine], input=encode(panel), capture_output=True, text=True, timeout=30
-    )
-    if result.returncode:
-        raise ValueError(result.stderr.strip() or "interval counter failed")
-    report = json.loads(result.stdout)
+    report = _run(engine, encode(panel))
     report["witness"] = verify(panel, report)
     del report["postfix"]
     return report

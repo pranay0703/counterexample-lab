@@ -92,3 +92,5 @@ Each report includes `prefix_matches`. Item i counts trees explaining observatio
 ## Real measurements
 
 [Thirty-two years, twelve possible addition trees](field/) compares outputs from NumPy, PyTorch and two Python reducers on 384 NOAA monthly CO₂ means. It tests every chronological prefix against independent exhaustive vectorized arithmetic. The exhaustive baseline wins on these short rows. The archived sums replay in the native differential suite without installing either library.
+
+When comparing independent groups, call `native.compare_panels([(inputs, targets), ...], engine)` to run up to eight panels in one launch. The results remain in request order. Each panel keeps its own state and combination limits, and the process releases each interval table before starting the next. A failure rejects the entire request. The adapter imposes a 30-second limit on the whole call.

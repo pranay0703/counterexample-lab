@@ -49,33 +49,53 @@ void emit(const sums::Report& r) {
     std::cout << "]}";
 }
 
+std::vector<sums::Report> solve(bool batch) {
+    const auto panel = input();
+    int extra = 0;
+    if (batch && (!(std::cin >> extra) || extra < 0 || extra > 31))
+        throw std::invalid_argument("expected 0..31 additional targets");
+    std::vector<std::vector<double>> targets(extra);
+    for (auto& row : targets)
+        for (std::size_t j = 0; j < panel.size(); ++j)
+            row.push_back(sums::value(read_number()));
+    return sums::count_many(panel, targets);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
-        const bool batch = argc == 2 && std::string(argv[1]) == "--batch";
+        const bool groups = argc == 2 && std::string(argv[1]) == "--panels";
+        const bool batch = groups || (argc == 2 && std::string(argv[1]) == "--batch");
         if (argc != 1 && !batch)
-            throw std::invalid_argument("usage: count [--batch]");
-        const auto panel = input();
-        int extra = 0;
-        if (batch && (!(std::cin >> extra) || extra < 0 || extra > 31))
-            throw std::invalid_argument("expected 0..31 additional targets");
-        std::vector<std::vector<double>> targets(extra);
-        for (auto& row : targets)
-            for (std::size_t j = 0; j < panel.size(); ++j)
-                row.push_back(sums::value(read_number()));
+            throw std::invalid_argument("usage: count [--batch|--panels]");
+        int n = 1;
+        if (groups && (!(std::cin >> n) || n < 1 || n > 8))
+            throw std::invalid_argument("expected 1..8 panels");
+        // Intervals die with each solve. Keep just the compact reports so that
+        // malformed or over-budget inputs never produce partial answers.
+        std::vector<std::vector<sums::Report>> reports;
+        for (int i = 0; i < n; ++i)
+            reports.push_back(solve(batch));
         std::cin >> std::ws;
         if (!std::cin.eof())
             throw std::invalid_argument("extra input after the panel");
-        const auto results = sums::count_many(panel, targets);
-        if (batch)
+        if (groups)
             std::cout << '[';
-        for (std::size_t i = 0; i < results.size(); ++i) {
+        for (int i = 0; i < n; ++i) {
             if (i)
                 std::cout << ',';
-            emit(results[i]);
+            if (batch)
+                std::cout << '[';
+            for (std::size_t k = 0; k < reports[i].size(); ++k) {
+                if (k)
+                    std::cout << ',';
+                emit(reports[i][k]);
+            }
+            if (batch)
+                std::cout << ']';
         }
-        if (batch)
+        if (groups)
             std::cout << ']';
         std::cout << '\n';
         return 0;
