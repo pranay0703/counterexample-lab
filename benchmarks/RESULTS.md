@@ -27,10 +27,10 @@ metadata pattern for a modeled crash experiment.
 | Project and input | Method | Comparison | Type |
 |---|---:|---|---|
 | [Cutledger](../cutledger/), 96 revisions | Refresh written tables 1.369 | Read every image 4.207 | Ablation |
-| [Query Rehearsal](../query_rehearsal/), 15 USGS panels | Mandatory rows 7.077 | Complement deletion 61.066, exact enumeration 1,361.518 | Independent |
+| [Query Rehearsal](../query_rehearsal/), 15 USGS panels | Mandatory rows 7.077 | Complement deletion 61.066, exact enumeration 1,361.518 | Independent and ablation |
 | [Rollword](../rollword/), 252 SQLite routes | Fork database 12.429 | Rebuild seeds 58.382 | Ablation |
 | [Save Recovery](../save_recovery/), four actual LMDB commits | Packed plans 0.309 | NumPy crash matrix 0.556 | Independent |
-| [Suffixstate](../suffixstate/), three CPython decoder upgrades | Refinement 0.165 | automata-lib minimization 0.433 | Library |
+| [Suffixstate](../suffixstate/), three modeled CPython newline-reporting rules | Refinement 0.165 | automata-lib minimization 0.433 | Library |
 
 Complement deletion reached the same reproduction sizes here. In general
 it can stop at a local minimum. The decoder comparison concerns minimum tag
@@ -50,13 +50,14 @@ deliberately missing Make prerequisite.
 | [Buildbraid](../buildbraid/#branching-from-independent-starts), missing prerequisite | Reuse two independently built starts 1,177 | Rebuild starts 1,527 | Ablation |
 | [Intenttags](../intenttags/), 11 pin policies | Direct certificates 0.370 | Full partition search 320.126 | Ablation |
 | [Wirecaps](../wirecaps/#what-if-the-receiver-installs-one-dictionary-for-the-entire-run), 143 USGS messages, 48-byte cap | Shared subset 5,069 bytes | Best of 720 full orders 5,235 bytes | Independent |
-| [Roundpanel](../roundpanel/field/RESIDENT.md), 32 NOAA years | Loaded C++ 1.390 | Batched NumPy 2.981, fresh C++ 4.442 | Independent |
+| [Roundpanel](../roundpanel/field/RESIDENT.md), 32 NOAA years | Loaded C++ 1.390 | Batched NumPy 2.981, fresh C++ 4.442 | Independent and ablation |
 
+Only the rectangle method also produces withdrawal lists in that timed comparison.
 The [grouped price-only control](../mergegrid/#what-if-only-prices-matter)
 beat the full planner. With equal price-only outputs, the new projection
 beat it in 239 of 240 pairs across two policies. Wirecaps charges once for
 the dictionary. On payload alone the full order wins, 4,627 to 4,664 bytes.
-Two oversize frames remain unavoidable under the specified grammar.
+Two oversize frames remain unavoidable under the specified grammar on zlib 1.2.12.
 Roundpanel's fresh executable lost 115 of 120 rounds to batched NumPy.
 The loaded solver won all 120. Both process lifetime and transport changed.
 
@@ -82,8 +83,11 @@ exact integral checks 1,696 counts. The 64-action row includes two records
 at risk. No record was at risk with the original three-hour boundaries.
 In a [separate single-mark experiment](../watermarks/catalog/#count-the-schedules-that-miss-a-marker),
 the C++ complement method lost the 12-row zero-risk scan, 6.16 versus
-5.66 **nanoseconds**. Both skip counting there. Cold starts also reversed
-small differences. No reliable cold-start lead emerged.
+5.66 **nanoseconds**. Both skip counting there. An
+[indexed version with conditional stores](../watermarks/catalog/#can-the-zero-risk-case-be-cheaper)
+subsequently led both online methods on that scan and on a wider sweep.
+All 952 cases took 3.301 µs per prepared batch versus 3.993 and 6.261 µs.
+Either formula can build the same index. No reliable cold-start lead emerged.
 
 ## Measurements
 

@@ -206,3 +206,55 @@ The small eight-launch difference is unstable. The [first trial](marginals-arm64
 favored splitting, but a [repeat](marginals-replay-arm64.json) gave 17.110 ms
 for splitting and 17.065 ms for cursor search. Sharing startup between all
 eight inputs helped both methods. Compare columns within one run only.
+
+## Can the zero-risk case be cheaper?
+
+With at most 13 records per chain, the number of schedules that would drop
+an eligible record depends only on chain length and position. The
+[header](one_mark.hpp) now also exposes `single_mark::indexed(streams)`.
+It uses a 1,456-byte rectangular table computed at compile time. The first
+entry in each row holds the total orders. A [compile-time check](race.cpp)
+reconstructs every one of the 78 nontrivial multiplicities by the positive
+sum. Either formula produces the same table. Eligibility still depends
+on the caller's timestamps and marks.
+
+During development, writing every output slot in the active prefix and
+scanning full-width arrays both lost the twelve-row zero-risk case.
+The final implementation zero-initializes the result and stores only
+eligible positions. When no position qualifies, the scan and generated
+machine code dominate. A lookup offers no intrinsic benefit there.
+
+| [New paired run](indexed-arm64.json), ns per prepared batch | Indexed | Online complement | Online positive |
+|---|---:|---:|---:|
+| Original eight triples | 28.655 | 34.723 | 49.013 |
+| One row each | 3.310 | 3.899 | 3.902 |
+| Two | 3.611 | 4.469 | 5.690 |
+| Three | 3.795 | 5.974 | 13.795 |
+| Four | 3.977 | 6.666 | 16.317 |
+| Five | 4.067 | 6.819 | 22.901 |
+| Twelve, no eligible records | 5.375 | 5.809 | 5.628 |
+| Twelve, hourly windows | 5.374 | 7.292 | 45.621 |
+| All 952 projected cases together | 3,301.150 | 3,992.619 | 6,260.556 |
+
+The [sweep](indexed.py) uses every unordered network triple for every
+common prefix length from 1 through 13 with enough observations, once with
+four-hour windows and once with hourly windows. Only two networks reach
+13, so the largest observed triple has 12 records each. Shuffle once with
+seed 20250101. Across these overlapping projections 418 of 7,758 record
+occurrences can be late. The independent order-statistic calculation checks
+every count before timing. These are projections of one day of data.
+
+The driver rotates through all six runner orders four times after a warmup.
+Each timed sample repeats the prepared batch `floor(500000 / cases)` times
+through a volatile function pointer. The indexed path led both online
+methods in all 24 sweep rounds. The zero-risk margin was small, with 23
+wins against the complement and 20 against the positive sum. This measures
+resident execution on one machine. Parsing, projection, process startup
+and compilation are excluded. It measures the implementation choices
+together, including conditional stores and indexing. An equally indexed
+positive sum has the same runtime algorithm.
+
+```sh
+python3 indexed.py --check
+nice -n 10 python3 indexed.py
+```

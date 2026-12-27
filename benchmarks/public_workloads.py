@@ -77,6 +77,7 @@ def verify():
     )
     exercise("scrapetwins/lighthouse/percentiles.py", "--check")
     exercise("watermarks/catalog/marginals.py", "--check")
+    exercise("watermarks/catalog/indexed.py", "--check")
     for flags in ([], ["--hourly"]):
         exercise("watermarks/catalog/race.py", "--check", *flags)
     histograms = check_archive(
