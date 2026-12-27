@@ -10,12 +10,59 @@ from deferrals import solve, validate
 def intersections(masks, budget):
     """All nonempty intersections of nonempty sets of row neighborhoods."""
     closed = set()
-    for mask in sorted(set(masks) - {0}):
-        closed.update({mask & c for c in closed if mask & c})
+    for mask in set(masks) - {0}:
+        closed.update([mask & c for c in closed if mask & c])
         closed.add(mask)
         if len(closed) > budget:
             return None
     return sorted(closed)
+
+
+def price_vector(scan, weights=None):
+    """Optimal prices in row-major pass order, without constructing witnesses."""
+    rows, cols, cells, prices = validate(scan, weights)
+    # Per-cell prices agree for rows with identical neighborhoods. Aggregate
+    # their weights once and expand only when returning the result.
+    mass = {}
+    order = []
+    lookup = {}
+    for x, row in zip(rows, cells, strict=True):
+        key = tuple(row)
+        if key not in lookup:
+            mask = 0
+            for j, status in enumerate(row):
+                if status == "pass":
+                    mask |= 1 << j
+            lookup[key] = mask
+        mask = lookup[key]
+        mass[mask] = mass.get(mask, 0) + prices[x]
+        order.append(mask)
+    groups = intersections(mass, len(rows) * len(cols))
+    if groups is None:
+        return [p["cost"] for p in protected(scan, prices)["plans"]]
+
+    total = sum(prices.values())
+    best = {m: {} for m in mass}
+    for g in groups:
+        cost = total
+        eligible = []
+        for m, price in mass.items():
+            if m & g == g:
+                cost -= price
+                eligible.append(best[m])
+        indices = []
+        while g:
+            bit = g & -g
+            j = bit.bit_length() - 1
+            cost -= prices[cols[j]]
+            indices.append(j)
+            g ^= bit
+        for target in eligible:
+            for j in indices:
+                if j not in target or cost < target[j]:
+                    target[j] = cost
+    compact = {m: [row[j] for j in sorted(row)] for m, row in best.items()}
+    return [v for m in order for v in compact[m]]
 
 
 def protected(scan, weights=None):

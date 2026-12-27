@@ -1,7 +1,7 @@
 import unittest
 from itertools import product
 
-from anchors import protected
+from anchors import price_vector, protected
 
 
 def grid(cells):
@@ -27,6 +27,9 @@ class AnchorTests(unittest.TestCase):
                     candidates.append((sum(costs[x] for x in removed), removed))
             report = protected(scan, costs)
             self.assertEqual(
+                price_vector(scan, costs), [p["cost"] for p in report["plans"]]
+            )
+            self.assertEqual(
                 [tuple(p["keep"]) for p in report["plans"]],
                 [p for p in pairs if p not in forbidden],
             )
@@ -44,6 +47,7 @@ class AnchorTests(unittest.TestCase):
         report = protected(grid(cells))
         self.assertEqual(report["method"], "cuts")
         self.assertEqual(len(report["plans"]), 56)
+        self.assertEqual(price_vector(grid(cells)), [8] * 56)
         for plan in report["plans"]:
             self.assertEqual(plan["cost"], 8)
             self.assertTrue(set(plan["keep"]).isdisjoint(plan["withdraw"]))

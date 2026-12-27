@@ -150,3 +150,29 @@ also emits a withdrawal list for each pair. SciPy takes the validated
 matrix directly. These are custom algorithms on one small, unusually
 structured matrix. Run `python3 benchmarks/releases/flow_batch.py` from
 the repository root to compare every cost with the original cut solver.
+
+### What if only prices matter?
+
+A reviewer found a faster nested-set control by combining identical rows
+before computing any prices. On these releases it even beat the first
+price-only prototype, which still traversed every cell to unpack its
+answers. Use `anchors.price_vector(scan, weights)` to return costs in
+row-major order, skipping non-passing cells. A single mask represents
+every row with the same passing columns. Add their prices, solve the shared
+intersections, then expand only the passing entries in each group.
+If two rows have the same neighborhood, retaining one always permits
+retaining both. Thus they have the same protected cost for each partner.
+
+In a [separate run](../benchmarks/releases/price-vector-arm64.json) with
+all six method orders balanced across 120 rounds after a warmup, the
+[stronger nested-set method](../benchmarks/releases/price_vector.py)
+took 14.125 µs for each of the two 22-price batches. The general price
+vector took 11.584 µs with unit costs and 11.708 µs with partner costs,
+winning 120 and 119 paired rounds. Producing all witnesses and extracting
+prices cost 18.625 and 18.500 µs. Keep the full plans when the identities
+of withdrawn releases matter. The price projection also handles crossing
+supports and falls back to cuts under the same budget. The nested control
+rejects those supports. These results cover a single compatibility grid.
+
+Run `PYTHONHASHSEED=0 python3 benchmarks/releases/price_vector.py` from
+the repository root with Python 3.11+.

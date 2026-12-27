@@ -51,6 +51,25 @@ class PublicReleases(unittest.TestCase):
                     self.assertEqual(len(ns), 24 if name == "withdrawals" else 120)
                     self.assertEqual(record["median_ns"][method], median(ns))
 
+    def test_grouped_projection(self):
+        from price_vector import grouped, price_vector
+
+        data = json.loads((HERE / "price-vector-arm64.json").read_text())
+        for policy, costs in controls(grid()).items():
+            self.assertEqual(grouped(grid(), costs), price_vector(grid(), costs))
+            record = data["comparisons"][policy]
+            for method, ns in record["ns"].items():
+                self.assertEqual(len(ns), 120)
+                self.assertEqual(median(ns), record["median_ns"][method])
+        crossing = {
+            "rows": ["a", "b"],
+            "columns": ["c", "d", "e"],
+            "cells": [["pass", "pass", "unknown"], ["blocked", "pass", "pass"]],
+        }
+        self.assertEqual(price_vector(crossing), [2, 2, 2, 2])
+        with self.assertRaises(ValueError):
+            grouped(crossing, None)
+
     def test_all_protected_pairs_without_flow(self):
         scan = grid()
         data = json.loads((HERE / "withdrawals-arm64.json").read_text())

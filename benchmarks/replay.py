@@ -12,6 +12,7 @@ SUITES = {
     "releases": (
         ("withdrawals", "--repeats", "6"),
         ("flow_batch", "--rounds", "24"),
+        ("price_vector",),
         ("pins", "--repeats", "2"),
         ("packets", "--repeats", "2"),
         ("budgets",),
