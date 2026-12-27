@@ -1,0 +1,42 @@
+{
+  "old": {
+    "initial": "open",
+    "steps": {
+      "open": {
+        "flag": "open",
+        "ship": "closed"
+      },
+      "closed": {
+        "flag": "closed",
+        "ship": "closed"
+      }
+    }
+  },
+  "new": {
+    "initial": "ordinary",
+    "steps": {
+      "ordinary": {
+        "flag": "flagged",
+        "ship": "sent"
+      },
+      "flagged": {
+        "flag": "flagged",
+        "ship": "audit"
+      },
+      "sent": {
+        "flag": "sent",
+        "ship": "sent"
+      },
+      "audit": {
+        "flag": "audit",
+        "ship": "audit"
+      }
+    },
+    "read": {
+      "ordinary": "open",
+      "flagged": "open",
+      "sent": "done",
+      "audit": "review"
+    }
+  }
+}
