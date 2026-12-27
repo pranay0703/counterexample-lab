@@ -156,6 +156,21 @@ def main(engine):
                 report["compatible_count"] == archived["compatible"][name][group],
                 "wrong archived window count",
             )
+    from field.scale import paired_rows, split
+
+    long = json.loads((ROOT / "field/scale-arm64.json").read_text())
+    target = {
+        name: list(map(float.fromhex, v)) for name, v in long["outputs_hex"].items()
+    }
+    together = compare_panels(split(paired_rows(), target, 2), engine)
+    for actual, stored in zip(together, long["panels"], strict=True):
+        for key, report in actual.items():
+            for field in ("states", "combinations", "root_signatures"):
+                check(report[field] == stored[field], "wrong interval work counter")
+            check(
+                report["compatible_count"] == stored["matches"][key],
+                "wrong 24-month count",
+            )
     check_groups(engine, panels)
     analytic(engine)
     reject_bad_inputs(engine)

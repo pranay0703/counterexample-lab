@@ -51,3 +51,20 @@ The reference run used Apple Clang 21 with the flags above. [Raw data](macos-arm
 curl -fsSL --max-filesize 1000000 https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_mm_mlo.csv -o "$build/source.csv"
 python3 field/station.py "$build/source.csv" | cmp - field/mauna_loa.csv
 ```
+
+## Process reuse and two-year windows
+
+A [follow-up run](scale-arm64.json) rotated the first method over twelve trials after one discarded warmup. The four annual panels use the same archived outputs as above. The new C++ adapter runs all panels in a single child process. Both adapters still serialize inputs and independently replay witnesses. The NumPy baseline checks all prefix counts. The two native paths must agree on every field including witnesses.
+
+| Workload | C++ separate launches | C++ shared launch | NumPy enumeration |
+|---|---:|---:|---:|
+| 4 panels of 8 years × 12 months | 13.62 ms | 7.04 ms | 10.48 ms |
+| 8 panels of 2 periods × 24 months | 23.03 ms | 10.71 ms | omitted |
+
+The earlier annual run measured 23.07 ms for separate launches. This variability is why the comparison uses within-run medians. Reusing a process helped on these groups. A single 32-year panel already used one launch. These trials do not address its higher cost.
+
+Each longer panel covers four consecutive years, starting in 1990, 1994, …, 2018. It asks for one tree that explains **both** non-overlapping 24-month sums for a given reducer. Each panel has 343,059,613,650 possible trees. An explicit table of just the final binary64 values for both rows would use about 5.49 TB. We skipped materializing it. The interval solver instead retained 2,220–2,992 distinct interval signatures per panel. This reduction depends on the values and row count. Attempting the first six 24-month periods together exceeded the 100,000-state cap.
+
+For 1990–93, 51,978,852,266 trees fit the two NumPy sums, while 108,505,296,211 fit the two `math.fsum` results. A separate [integer implementation](../../benchmarks/integer_oracle.py) checked the totals, distinct final signatures and matching counts of both reducers across all eight panels. It scales the observed binary64 inputs by 2⁴⁴, yielding exact positive integers, then rounds each addition to 53 significant bits with ties to even. The scale is a power of two, so it only shifts the exponent. All possible intermediate magnitudes stay far from overflow and underflow. This verifies the arithmetic independently but shares the interval decomposition. Oracle verification and live reduction are untimed.
+
+Run `nice -n 10 python3 field/scale.py --engine "$build/count" --repeats 12` with NumPy installed, using the same compiler and thread settings as above.

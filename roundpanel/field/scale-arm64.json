@@ -1,0 +1,219 @@
+{
+  "fixture_sha256": "63444cee4b958598a69212b529960178f8101e99defedca2cdf57c7343dc4a33",
+  "versions": {
+    "numpy": "2.5.2",
+    "python": "3.14.5"
+  },
+  "trees_per_long_panel": 343059613650,
+  "outputs_hex": {
+    "numpy.sum": [
+      "0x1.0a4f0a3d70a3ep+13",
+      "0x1.0ba8e147ae147p+13",
+      "0x1.0df90a3d70a3ep+13",
+      "0x1.107b851eb851ep+13",
+      "0x1.13c47ae147ae2p+13",
+      "0x1.15e28f5c28f5cp+13",
+      "0x1.1909c28f5c290p+13",
+      "0x1.1c215c28f5c29p+13",
+      "0x1.1f4b1eb851eb8p+13",
+      "0x1.220d851eb851fp+13",
+      "0x1.253b70a3d70a4p+13",
+      "0x1.288c28f5c28f6p+13",
+      "0x1.2bef47ae147aep+13",
+      "0x1.3030666666666p+13",
+      "0x1.33a2f5c28f5c2p+13",
+      "0x1.377c3d70a3d70p+13"
+    ],
+    "math.fsum": [
+      "0x1.0a4f0a3d70a3dp+13",
+      "0x1.0ba8e147ae148p+13",
+      "0x1.0df90a3d70a3dp+13",
+      "0x1.107b851eb851fp+13",
+      "0x1.13c47ae147ae1p+13",
+      "0x1.15e28f5c28f5cp+13",
+      "0x1.1909c28f5c28fp+13",
+      "0x1.1c215c28f5c29p+13",
+      "0x1.1f4b1eb851eb8p+13",
+      "0x1.220d851eb851fp+13",
+      "0x1.253b70a3d70a4p+13",
+      "0x1.288c28f5c28f6p+13",
+      "0x1.2bef47ae147aep+13",
+      "0x1.3030666666666p+13",
+      "0x1.33a2f5c28f5c2p+13",
+      "0x1.377c3d70a3d71p+13"
+    ]
+  },
+  "panels": [
+    {
+      "start_year": 1990,
+      "states": 2992,
+      "combinations": 55288,
+      "root_signatures": 23,
+      "matches": {
+        "numpy.sum": 51978852266,
+        "math.fsum": 108505296211
+      }
+    },
+    {
+      "start_year": 1994,
+      "states": 2635,
+      "combinations": 44265,
+      "root_signatures": 20,
+      "matches": {
+        "numpy.sum": 25379747716,
+        "math.fsum": 140954917040
+      }
+    },
+    {
+      "start_year": 1998,
+      "states": 2923,
+      "combinations": 50712,
+      "root_signatures": 20,
+      "matches": {
+        "numpy.sum": 101407007713,
+        "math.fsum": 180497974368
+      }
+    },
+    {
+      "start_year": 2002,
+      "states": 2673,
+      "combinations": 51051,
+      "root_signatures": 22,
+      "matches": {
+        "numpy.sum": 131261968098,
+        "math.fsum": 106349022207
+      }
+    },
+    {
+      "start_year": 2006,
+      "states": 2630,
+      "combinations": 43162,
+      "root_signatures": 28,
+      "matches": {
+        "numpy.sum": 124439277239,
+        "math.fsum": 124439277239
+      }
+    },
+    {
+      "start_year": 2010,
+      "states": 2539,
+      "combinations": 46210,
+      "root_signatures": 26,
+      "matches": {
+        "numpy.sum": 132070601448,
+        "math.fsum": 132070601448
+      }
+    },
+    {
+      "start_year": 2014,
+      "states": 2458,
+      "combinations": 44702,
+      "root_signatures": 23,
+      "matches": {
+        "numpy.sum": 169505037551,
+        "math.fsum": 169505037551
+      }
+    },
+    {
+      "start_year": 2018,
+      "states": 2220,
+      "combinations": 42308,
+      "root_signatures": 23,
+      "matches": {
+        "numpy.sum": 95674439645,
+        "math.fsum": 86445946437
+      }
+    }
+  ],
+  "timings": {
+    "annual": {
+      "separate": {
+        "ns": [
+          16557916,
+          16162125,
+          14681000,
+          16612000,
+          15053791,
+          13876959,
+          12857667,
+          12983250,
+          13365958,
+          13197667,
+          12375000,
+          11642375
+        ],
+        "median_ns": 13621458.5
+      },
+      "combined": {
+        "ns": [
+          8221125,
+          7434708,
+          7063125,
+          7862334,
+          6789417,
+          6688416,
+          7101458,
+          7019667,
+          6585083,
+          7069375,
+          6578000,
+          6341333
+        ],
+        "median_ns": 7041396.0
+      },
+      "numpy_exhaustive": {
+        "ns": [
+          13380042,
+          12238417,
+          12767042,
+          12040875,
+          13802875,
+          10112750,
+          10197208,
+          10101000,
+          10635000,
+          10331917,
+          9906334,
+          10194500
+        ],
+        "median_ns": 10483458.5
+      }
+    },
+    "biennial": {
+      "separate": {
+        "ns": [
+          25165708,
+          23905541,
+          23358083,
+          22762292,
+          22711750,
+          22366584,
+          22598500,
+          22711250,
+          23267333,
+          22945333,
+          23782792,
+          23105833
+        ],
+        "median_ns": 23025583.0
+      },
+      "combined": {
+        "ns": [
+          11290916,
+          11377583,
+          11037333,
+          10531667,
+          10730792,
+          10708166,
+          10718583,
+          10566500,
+          10962958,
+          10685792,
+          10561292,
+          10428291
+        ],
+        "median_ns": 10713374.5
+      }
+    }
+  }
+}
