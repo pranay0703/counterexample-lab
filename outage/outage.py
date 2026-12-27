@@ -67,18 +67,55 @@ def suffix_bounds(ticks, ceiling, change):
     return table
 
 
+def feasible_values(ticks, ceiling, change, means, bounds):
+    """Tight per-tick envelopes from the two extreme ramps through a value."""
+    floors = [0] * ticks
+    caps = [ceiling] * ticks
+    for start, end, average in means:
+        width = end - start
+        # A signal with mean rounding to m must have integer sum in
+        # [ceil((m-1/2)n), ceil((m+1/2)n)). Test one side at a time.
+        minimum = average * width - width // 2
+        limit = average * width + (width + 1) // 2
+        for t in range(start, end):
+            left, right = t - start, end - t - 1
+            lo, hi = floors[t], caps[t]
+            while (
+                lo <= hi and lo + bounds[lo][left][1] + bounds[lo][right][1] < minimum
+            ):
+                lo += 1
+            while hi >= lo and hi + bounds[hi][left][0] + bounds[hi][right][0] >= limit:
+                hi -= 1
+            if lo > hi:
+                return None
+            floors[t], caps[t] = lo, hi
+
+    # A bound imposed by one window also constrains ticks outside it.
+    for direction in (range(1, ticks), range(ticks - 2, -1, -1)):
+        for t in direction:
+            prior = t - direction.step
+            floors[t] = max(floors[t], floors[prior] - change)
+            caps[t] = min(caps[t], caps[prior] + change)
+            if floors[t] > caps[t]:
+                return None
+    return list(zip(floors, caps, strict=True))
+
+
 def enumerate_paths(ticks, ceiling, change, low, means, budget, *, track=True):
     bounds = suffix_bounds(ticks, ceiling, change)
+    domains = feasible_values(ticks, ceiling, change, means, bounds)
+    if domains is None:
+        return {}
     # Key: last value, partial sums of active windows, trailing and peak run.
     layer = {(None, (0,) * len(means), 0, 0): Paths(1, b"", 0)}
-    for t in range(ticks):
+    for t, (floor, cap) in enumerate(domains):
         active = [i for i, (a, b, _) in enumerate(means) if a <= t < b]
         following = {}
         for (prev, sums, tail, peak), paths in layer.items():
             values = (
-                range(ceiling + 1)
+                range(floor, cap + 1)
                 if prev is None
-                else range(max(0, prev - change), min(ceiling, prev + change) + 1)
+                else range(max(floor, prev - change), min(cap, prev + change) + 1)
             )
             budget.charge(len(values))
             for value in values:

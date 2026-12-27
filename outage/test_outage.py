@@ -111,7 +111,7 @@ class ReachableMeans(unittest.TestCase):
                     ]
                     self.assertEqual(bounds, (min(sums), max(sums)))
 
-    def test_incompatible_means_pruned_on_first_tick(self):
+    def test_incompatible_means_pruned_before_first_tick(self):
         # Even the maximum ramp from 0 cannot reach 14 in ten ticks.
         # Mirroring the signal tests pruning against the upper bound too.
         for start, target in [(0, 14), (15, 1)]:
@@ -120,9 +120,39 @@ class ReachableMeans(unittest.TestCase):
                 10, 15, 1, 0, [[0, 1, start], [0, 10, target]], limit
             )
             self.assertEqual(layer, {})
-            self.assertEqual(limit.left, 0)
+            self.assertEqual(limit.left, 16)
 
     def test_rounding_at_only_reachable_half(self):
         result = solve(model(ticks=2, means=[[0, 1, 0], [0, 2, 1]]))
         self.assertEqual(result["histories"], 1)
         self.assertEqual(result["minimum"]["example"], [0, 1])
+
+
+class Domains(unittest.TestCase):
+    def test_every_admissible_trajectory_retained(self):
+        from outage import feasible_values
+
+        rng = random.Random(580)
+        for _ in range(60):
+            mean = []
+            for _ in range(rng.randrange(1, 5)):
+                i, j = sorted(rng.sample(range(6), 2))
+                mean.append((i, j, rng.randrange(3)))
+            domains = feasible_values(5, 2, 1, mean, suffix_bounds(5, 2, 1))
+            for values in itertools.product(range(3), repeat=5):
+                if any(abs(x - y) > 1 for x, y in itertools.pairwise(values)):
+                    continue
+                if all(int(sum(values[i:j]) / (j - i) + 0.5) == m for i, j, m in mean):
+                    self.assertIsNotNone(domains)
+                    for (low, high), value in zip(domains, values, strict=True):
+                        self.assertTrue(low <= value <= high)
+
+    def test_late_report_changes_earlier_tick(self):
+        from outage import feasible_values
+
+        bounds = suffix_bounds(5, 9, 1)
+        self.assertEqual(
+            feasible_values(5, 9, 1, [(4, 5, 9)], bounds),
+            [(5, 9), (6, 9), (7, 9), (8, 9), (9, 9)],
+        )
+        self.assertIsNone(feasible_values(5, 9, 1, [(4, 5, 9), (0, 1, 0)], bounds))

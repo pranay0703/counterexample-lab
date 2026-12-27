@@ -35,3 +35,11 @@ Use integers. The signal runs from 0 to `ceiling` (1–15), changes by at most `
 A dynamic program combines prefixes with equal last value, unfinished window sums, trailing outage and longest outage. These quantities determine how every future suffix affects feasibility and duration. Each state retains a path count, one example and the union of start positions. A new record clears the old positions. For each open window, extend the last reading by decreasing as fast as possible down to zero or increasing as fast as possible up to the ceiling. The two ramps give the smallest and largest remaining sums under the change limit. If neither the sums nor anything between them can reach the rounding interval, the state can be discarded. Passing this test alone does not prove simultaneous feasibility across overlapping windows. Sums expire as soon as a window closes. Feasibility-only runs drop the outage dimensions. There are limits of 50,000 states per layer and two million candidate transitions across the entire search. An exhausted budget raises an error.
 
 [Prior work on overlapping time series](https://www.mdpi.com/1424-8220/25/3/895) estimates disaggregated signals. This experiment asks which outage durations are provably possible under a discrete model. For continuous measurements at known instants, see [Time Above the Line](../exposure/).
+
+Before enumerating histories the solver also asks, at every tick inside
+each window, what total is possible if the signal has value v there.
+The two steepest legal ramps on either side give the extremes. Reject
+values whose entire interval misses the rounding band. Propagate all
+remaining lower and upper bounds forward and backward at the slope
+limit. This lets a future report prune the first layer, even before any
+of its samples has been visited. See the [NOAA threshold-run replay](../benchmarks/signals/).
