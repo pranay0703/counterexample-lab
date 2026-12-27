@@ -1,0 +1,53 @@
+# Thirty-two years, twelve possible addition trees
+
+A perfectly rounded answer can be impossible for a particular arithmetic model. In the [recorded run](macos-arm64.json), Python's `math.fsum` agreed with the correctly rounded result for every year. Still, **no fixed ordered binary addition tree** explains those 32 outputs. NumPy differed from correct rounding in four years, yet twelve trees explain every one of its outputs. Accuracy and compatibility are separate questions.
+
+## Workload
+
+Each vector contains NOAA’s twelve published monthly mean CO₂ values at Mauna Loa, January through December. We use every calendar year from 1990 to 2021 inclusive, before the 2022 station interruption. All 384 monthly entries have observed days and nonnegative standard deviations. The workload is the summation step of an unweighted annual average, omitting division to avoid a second rounding. This models a numeric operation on real measurements, not the official annual product or a scientific analysis.
+
+The source is [Trends in Atmospheric Carbon Dioxide](https://gml.noaa.gov/ccgg/trends/data.html), credited to Dr. Xin Lan, NOAA/GML and Dr. Ralph Keeling, Scripps Institution of Oceanography. NOAA’s [dataset metadata](https://erddap.gml.noaa.gov/erddap/info/greenhouse_gases_co2_trends_monthly_mlo/index.html) provides the CC0-1.0 public-domain dedication and citation. The local [CSV](mauna_loa.csv) preserves the published decimal values, reshaped by calendar year. The source file header dated 16 December 2026 had SHA-256 `6b9fb4b215dfc1b83c5248c37c2b6b2d87728600bbd920aaee7bc67b144a52a6`. NOAA revises the live file. The extractor checks the **selected data**, so newer months alone do not invalidate it.
+
+## Results on one ARM64 Mac
+
+Each call received a single contiguous twelve-element binary64 vector. The reference rounded the exact rational sum of **binary64 inputs** once, using Python’s `Fraction`. A correct result here means equality with that reference. Every observed discrepancy was one unit in the last place. The differences are tiny compared with the source precision.
+
+| Reducer | Years correctly rounded | Matching trees in each consecutive eight-year group | All 32 years | First year ruling out all survivors |
+|---|---:|---|---:|---|
+| [NumPy 2.5.2 sum](https://numpy.org/doc/stable/reference/generated/numpy.sum.html) | 28/32 | 8,275 · 6,683 · 740 · 3,531 | 12 | — |
+| CPython 3.14.5 sum | 32/32 | 8,275 · 8,535 · 2,576 · 793 | 0 | 2020 |
+| [CPython 3.14.5 math.fsum](https://docs.python.org/3/library/math.html#math.fsum) | 32/32 | 8,275 · 8,535 · 2,576 · 793 | 0 | 2020 |
+| [PyTorch 2.13.0 sum](https://docs.pytorch.org/docs/stable/generated/torch.sum.html), CPU | 22/32 | 539 · 285 · 129 · 3,476 | 0 | 2005 |
+
+The separate groups start in 1990, 1998, 2006 and 2014. Each group fits a common tree for every reducer individually. Jointly constraining all 32 years exposes the incompatibilities. The first disagreement depends on row order. A nonzero count establishes compatibility, without identifying the actual implementation. Vectorized, compensated, reordered and higher precision reductions can fall outside the model. This experiment does not establish a library defect or general ranking. [FPRev](https://arxiv.org/abs/2411.00442) addresses active identification with chosen probes. Here the inputs are fixed observations.
+
+## Comparing attribution methods
+
+The C++ solver was **slower** than the vectorized exhaustive baseline on both shapes in this workload. The baseline uses NumPy’s broadcast `add` to construct all 58,786 ordered trees for each row. Our [benchmark driver](experiment.py) supplies the enumeration and tree indexing. This is an independent implementation built with NumPy, not a NumPy-provided tree solver. Both methods return all prefix counts and reconstruct and replay a matching witness when one exists. Every count must agree.
+
+| Experiment | NumPy enumeration | C++ interval solver via Python |
+|---|---:|---:|
+| Four eight-year panels together | 11.11 ms | 23.07 ms |
+| One 32-year panel | 11.24 ms | 25.42 ms |
+
+These are medians of eight paired trials per shape after one discarded warmup pair, alternating method order. The measurement covers tree attribution for all four sets of sums. Input loading, library reduction calls, compilation and comparison of reports are outside the timer. NumPy runs in process. The C++ path includes one process launch, serialization, adapter verification and parsing per panel. The native engine also computes distinct signature statistics. These are deployment-path timings, not a language comparison. The C++ solver remains useful when the tree set is too large to materialize, for example the [37-column fixture](../README.md#count-larger-panels-with-c17).
+
+## Reproduce
+
+From the `roundpanel` directory, the included archive and standard library are enough for replay. The final live comparison command needs NumPy, with PyTorch optional. Omit `--torch` to run the other three reducers. Kernel outputs may vary across library versions and hardware.
+
+```sh
+build=$(mktemp -d)
+c++ -std=c++17 -Wall -Wextra -Werror -O2 -fno-fast-math native/count.cpp -o "$build/count"
+python3 native/differential.py --engine "$build/count"
+python3 -m unittest test_field
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+nice -n 10 python3 field/experiment.py --engine "$build/count" --torch --repeats 8
+```
+
+The reference run used Apple Clang 21 with the flags above. [Raw data](macos-arm64.json) include each observed sum in binary64 hexadecimal, every prefix count, library versions and all timing samples. The optional source check downloads only the NOAA CSV.
+
+```sh
+curl -fsSL --max-filesize 1000000 https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_mm_mlo.csv -o "$build/source.csv"
+python3 field/station.py "$build/source.csv" | cmp - field/mauna_loa.csv
+```

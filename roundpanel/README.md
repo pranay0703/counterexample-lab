@@ -88,3 +88,7 @@ Run `python3 native.py --batch --engine "$build/count" kernels.json`. Each of th
 
 
 Each report includes `prefix_matches`. Item i counts trees explaining observations 0 through i, with the supplied row order preserved. An all-zero suffix pinpoints the first observation that rules out a common tree **given the earlier observations**. It does not establish that the new row was recorded incorrectly. The engine partitions root signatures by the first mismatch and takes cumulative suffix sums, without rebuilding the interval table.
+
+## Real measurements
+
+[Thirty-two years, twelve possible addition trees](field/) compares outputs from NumPy, PyTorch and two Python reducers on 384 NOAA monthly CO₂ means. It tests every chronological prefix against independent exhaustive vectorized arithmetic. The exhaustive baseline wins on these short rows. The archived sums replay in the native differential suite without installing either library.

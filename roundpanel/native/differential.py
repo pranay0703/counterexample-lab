@@ -110,6 +110,28 @@ def main(engine):
                 dict(row, sum=y) for row, y in zip(panel, values, strict=True)
             ]
             check(batch[name] == count(comparison, engine), "batch/singleton mismatch")
+    from field.station import read
+
+    archived = json.loads((ROOT / "field/macos-arm64.json").read_text())
+    targets = {
+        k: list(map(float.fromhex, v)) for k, v in archived["outputs_hex"].items()
+    }
+    rows = read()
+    all_years = compare_kernels(rows, targets, engine)
+    for name, report in all_years.items():
+        check(
+            report["prefix_matches"] == archived["all_years"][name],
+            "wrong archived prefix count",
+        )
+    for group, i in enumerate(range(0, len(rows), 8)):
+        window = compare_kernels(
+            rows[i : i + 8], {k: v[i : i + 8] for k, v in targets.items()}, engine
+        )
+        for name, report in window.items():
+            check(
+                report["compatible_count"] == archived["compatible"][name][group],
+                "wrong archived window count",
+            )
     analytic(engine)
     reject_bad_inputs(engine)
     stress = json.loads((ROOT / "stress.json").read_text())
