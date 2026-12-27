@@ -20,8 +20,8 @@ struct Losses {
     std::array<std::array<Count, max_rows>, 3> dropped{};
 };
 
-// Pascal's triangle is shared by both counting methods. The input data,
-// window frontiers and marker race probabilities are never cached.
+// All methods share Pascal's triangle. The indexed path also tabulates
+// shape-dependent race counts. No method caches caller inputs or frontiers.
 inline constexpr auto choose = [] {
     constexpr int size = 3 * (max_rows + 1) + 1;
     std::array<std::array<Count, size>, size> c{};
@@ -33,7 +33,7 @@ inline constexpr auto choose = [] {
     return c;
 }();
 
-inline Count shuffle(int a, int b, int c) {
+inline constexpr Count shuffle(int a, int b, int c) {
     return choose[a+b+c][c] * choose[a+b][a];
 }
 
@@ -41,7 +41,7 @@ namespace detail {
 // The tagged record has i local predecessors. Ignore C, count ways in
 // which B has emitted zero or one records before the tag, then interleave C.
 // Finally add back schedules where both B and C have yet to emit a mark.
-inline Count inclusion(int n, int i, Count total) {
+inline constexpr Count inclusion(int n, int i, Count total) {
     Count one = 0, both = 0;
     for (int j = 0; j < 2; ++j) {
         one += choose[i+j][j] * choose[2*n-1-i-j][n-j];
@@ -78,5 +78,36 @@ inline Losses solve(const Streams &s, Counter count) {
 
 inline Losses losses(const Streams &s) {
     return detail::solve(s,detail::inclusion);
+}
+
+// Shape constants only. No marks, window boundaries or record outcomes
+// from the caller are cached. Position zero precedes its own mark.
+namespace detail {
+inline constexpr auto multiplicity = [] {
+    std::array<std::array<Count, max_rows>, max_rows+1> a{};
+    for (int rows=1; rows<=max_rows; ++rows) {
+        const int n = rows+1;
+        a[rows][0] = shuffle(n,n,n);
+        for (int j=1; j<rows; ++j)
+            a[rows][j] = inclusion(n,j+1,a[rows][0]);
+    }
+    return a;
+}();
+} // namespace detail
+
+inline Losses indexed(const Streams &s) {
+    if (s.rows < 1 || s.rows > max_rows)
+        throw std::invalid_argument("expected 1..13 data rows per producer");
+    const auto &counts = detail::multiplicity[s.rows];
+    const int frontier = *std::min_element(s.marks.begin(), s.marks.end());
+    Losses out{};
+    out.schedules = counts[0];
+    for (int j=1; j<s.rows; ++j) {
+        const auto n = counts[j];
+        if (s.window_end[0][j] <= frontier) out.dropped[0][j] = n;
+        if (s.window_end[1][j] <= frontier) out.dropped[1][j] = n;
+        if (s.window_end[2][j] <= frontier) out.dropped[2][j] = n;
+    }
+    return out;
 }
 } // namespace single_mark

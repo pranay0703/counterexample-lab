@@ -94,12 +94,15 @@ def check_positions(exe):
         data.extend(["100 50" + " 50" * (rows - 1)] * 3)
         expected.append(factorial(n * 3) // factorial(n) ** 3)
     output = []
-    for mode in ("positive", "losses"):
+    for mode in ("positive", "losses", "indexed"):
         raw = subprocess.check_output(
             [exe, mode], input="\n".join(data).encode(), timeout=15
         )
         output.append([list(map(int, line.split())) for line in raw.splitlines()])
-    if output[0] != output[1] or [row[0] for row in output[0]] != expected:
+    if (
+        not output[0] == output[1] == output[2]
+        or [row[0] for row in output[0]] != expected
+    ):
         raise RuntimeError("counts differ at a supported chain length")
 
 
