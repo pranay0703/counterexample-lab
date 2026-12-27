@@ -1,0 +1,36 @@
+# The Last Reply
+
+Checkout waits for inventory and payment. Both services log sending their replies at tick 15. The front end resumes at tick 20. Which service held up checkout?
+
+```sh
+python3 join_timing.py demo
+python3 join_timing.py checkout.json
+python3 -m unittest
+```
+
+[The example](checkout.json) has 25 candidate clock alignments. Nine satisfy the message delays and scheduler evidence. Three put payment last, three put inventory last and three produce a tie. The counts describe feasible alignments, with no probability model attached.
+
+An exact handoff timer costs five units. Two cheaper measurements together cost three, and they settle the question for every feasible alignment.
+
+| Handoff time divided by 2, rounded down | Time from reservation to card reply divided by 11, rounded down | Last reply |
+|---|---|---|
+| 0 | 0 | Inventory |
+| 1 | 0 | Tie |
+| 1 | 1 | Payment |
+
+The handoff takes 1, 2 or 3 ticks. The card reply leaves eight ticks after the handoff finishes. The first measurement isolates 1 and the second isolates 3. The solver constructs this decoder directly from event times. Remove either cheap measurement and `drop_tests` shows the resulting ambiguity. Remove the exact timer too to make that ambiguity unavoidable.
+
+## Model another join
+
+All units are integer ticks. Use one constant correction per clock, **added** to local event times. At least one clock must be the reference `[0,0]`.
+
+* `clocks` maps host names to inclusive correction ranges. `events` maps each named event to its clock and timestamp.
+* Each `transit` constraint lists two events and inclusive lower and upper bounds on their corrected time difference, later minus earlier. Include any required local processing and cross-host causality constraints.
+* `join.replies` maps each send event to its known remaining transit duration. Arrival time equals corrected send time plus that duration. Every latest arrival belongs to the answer. The delay from the last arrival to the corrected `join.resume` event must fall in `join.wake_delay`.
+* A candidate `probe` supplies an **independent** measurement of the actual elapsed time from one event to another, floor-divided by a positive width. Examples include externally referenced measurements or correlated hardware timestamps. Recomputing from the same unsynchronized logs would add no information. Costs are positive integers. Use the measured bucket IDs in `chosen` order to look up a row of `decode`.
+
+The planner looks for a pair of feasible worlds with identical readings and different last-reply sets. Any working plan must add at least one instrument that separates that pair. Branch on all such choices, pruning repeated subsets and choices already worse than the best solution. Minimize total cost, then probe count, then input indices. If even all instruments fail, `impossible` gives a pair that no subset can separate. An inconsistent trace has no feasible assignment.
+
+The input is capped at 100 kB, eight clocks, 8,192 candidate alignments, 64 events, 128 transit constraints and 12 probes. The technique applies to a single all-of join with specified transit times. It cannot infer arbitrary clock drift, network variability, service blame or critical paths across an entire system.
+
+[CRISP](https://www.uber.com/in/en/blog/crisp-critical-path-analysis-for-microservice-architectures/) analyzes critical paths in microservices. [VAIF](https://raja.cs.tufts.edu/assets/pdf/toslali2021_paper.pdf) studies instrumentation selection. This experiment asks for the cheapest fixed measurements that identify a possibly tied final prerequisite under every feasible clock alignment.

@@ -1,7 +1,10 @@
 """Identify a fan-in's last reply under uncertain clock corrections."""
 
+import argparse
+import json
 from itertools import product
 from math import prod
+from pathlib import Path
 
 
 def integer(x):
@@ -109,3 +112,124 @@ def outcomes(feasible):
         {"assignments": counts[key], "example": examples[key]}
         for key in sorted(examples)
     ]
+
+
+def validate_probes(spec):
+    probes = spec["probes"]
+    names = set()
+    if not isinstance(probes, list) or len(probes) > 12:
+        raise ValueError("list at most 12 optional probes")
+    for p in probes:
+        name = p["name"]
+        if not isinstance(name, str) or not 1 <= len(name) <= 64 or name in names:
+            raise ValueError("use distinct nonempty probe names up to 64 characters")
+        names.add(name)
+        if p["from"] not in spec["events"] or p["to"] not in spec["events"]:
+            raise ValueError("unknown probe endpoint")
+        if integer(p["width"]) <= 0 or integer(p["cost"]) <= 0:
+            raise ValueError("probe widths and costs must be positive")
+
+
+def readings(spec, world):
+    def time(event):
+        clock, local = spec["events"][event]
+        return local + world["corrections"][clock]
+
+    return tuple(
+        (time(p["to"]) - time(p["from"])) // p["width"] for p in spec["probes"]
+    )
+
+
+def distinguish(spec, feasible):
+    """Branch only on instruments separating a still-ambiguous pair."""
+    probes = spec["probes"]
+    outputs = [readings(spec, w) for w in feasible]
+    indices = tuple(range(len(probes)))
+
+    def collision(chosen):
+        seen = {}
+        for j, row in enumerate(outputs):
+            signature = tuple(row[k] for k in chosen)
+            i = seen.setdefault(signature, j)
+            if feasible[i]["last"] != feasible[j]["last"]:
+                return i, j
+        return None
+
+    def witness(pair, chosen):
+        i, j = pair
+        return {
+            "same_readings": {probes[k]["name"]: outputs[i][k] for k in chosen},
+            "worlds": [feasible[i], feasible[j]],
+        }
+
+    twins = collision(indices)
+    if twins:
+        return {"impossible": witness(twins, indices)}
+
+    def score(keys):
+        return sum(probes[k]["cost"] for k in keys), len(keys), keys
+
+    best = score(indices)
+    visited = set()
+
+    def search(keys):
+        nonlocal best
+        rank = score(keys)
+        if keys in visited or rank >= best:
+            return
+        visited.add(keys)
+        pair = collision(keys)
+        if not pair:
+            best = rank
+            return
+        i, j = pair
+        for k in sorted(indices, key=lambda k: probes[k]["cost"]):
+            if outputs[i][k] != outputs[j][k]:
+                search(tuple(sorted((*keys, k))))
+
+    search(())
+    cost, _, chosen = best
+    dropping = {}
+    for k in chosen:
+        left = tuple(t for t in chosen if t != k)
+        dropping[probes[k]["name"]] = witness(collision(left), left)
+    decoder = {
+        tuple(row[k] for k in chosen): w["last"]
+        for row, w in zip(outputs, feasible, strict=True)
+    }
+    return {
+        "cost": cost,
+        "chosen": [probes[k]["name"] for k in chosen],
+        "decode": [
+            {"values": key, "last": value} for key, value in sorted(decoder.items())
+        ],
+        "drop_tests": dropping,
+    }
+
+
+def analyze(spec):
+    feasible = list(worlds(spec))
+    validate_probes(spec)
+    if not feasible:
+        return {"status": "inconsistent"}
+    return {
+        "status": "feasible",
+        "assignments": len(feasible),
+        "outcomes": outcomes(feasible),
+        **distinguish(spec, feasible),
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("trace", help="JSON file or demo")
+    arg = parser.parse_args().trace
+    try:
+        path = Path(__file__).with_name("checkout.json") if arg == "demo" else Path(arg)
+        if path.stat().st_size > 100000:
+            raise ValueError("trace exceeds 100 kB")
+        print(
+            json.dumps(analyze(json.loads(path.read_text(encoding="utf-8"))), indent=2)
+        )
+    except (KeyError, TypeError, OSError, ValueError) as exc:
+        parser.error(str(exc))

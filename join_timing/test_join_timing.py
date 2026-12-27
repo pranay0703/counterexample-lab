@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from join_timing import outcomes, reconstruct, worlds
+from join_timing import analyze, outcomes, readings, reconstruct, worlds
 
 DEMO = json.loads(Path(__file__).with_name("checkout.json").read_text())
 
@@ -48,3 +48,44 @@ class ClockTests(unittest.TestCase):
         for extra in [{"stock": [0, 9000]}, {"stock": [0, True]}, {"front": [1, 1]}]:
             with self.assertRaises(ValueError):
                 list(worlds(DEMO | {"clocks": DEMO["clocks"] | extra}))
+
+
+class ProbeTests(unittest.TestCase):
+    def test_drop_and_replay(self):
+        r = analyze(DEMO)
+        self.assertEqual(r["cost"], 3)
+        self.assertEqual(r["chosen"], [p["name"] for p in DEMO["probes"][:2]])
+        decoder = {row["values"]: row["last"] for row in r["decode"]}
+        for w in worlds(DEMO):
+            self.assertEqual(decoder[readings(DEMO, w)[:2]], w["last"])
+        for drop in r["drop_tests"].values():
+            a, b = drop["worlds"]
+            self.assertNotEqual(a["last"], b["last"])
+            self.assertEqual(len(drop["same_readings"]), 1)
+
+    def test_impossibility(self):
+        spec = DEMO | {"probes": DEMO["probes"][:1]}
+        a, b = analyze(spec)["impossible"]["worlds"]
+        self.assertNotEqual(a["last"], b["last"])
+        self.assertEqual(readings(spec, a), readings(spec, b))
+
+    def test_exhaustive_cost_oracle(self):
+        from itertools import product
+
+        for costs in product((1, 2, 4), repeat=3):
+            probes = [
+                p | {"cost": c} for p, c in zip(DEMO["probes"], costs, strict=True)
+            ]
+            # First two probes classify all three outcomes together. The
+            # third reveals them alone. No other minimal covers are possible.
+            r = analyze(DEMO | {"probes": probes})
+            self.assertEqual(r["cost"], min(costs[0] + costs[1], costs[2]))
+            self.assertEqual(len(r["chosen"]), 1 if costs[2] <= sum(costs[:2]) else 2)
+
+    def test_no_probe_needed(self):
+        r = analyze(DEMO | {"clocks": dict.fromkeys(DEMO["clocks"], [0, 0])})
+        self.assertEqual((r["cost"], r["chosen"]), (0, []))
+
+    def test_invalid_width(self):
+        with self.assertRaises(ValueError):
+            analyze(DEMO | {"probes": [DEMO["probes"][0] | {"width": 0}]})
