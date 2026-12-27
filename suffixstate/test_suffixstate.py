@@ -127,3 +127,13 @@ class UpgradeTests(unittest.TestCase):
             mutate(plan)
             with self.assertRaises(ValueError):
                 verify(DEMO, plan)
+
+    def test_shortest_failure_across_legacy_and_new_models(self):
+        plan = compile_upgrade(DEMO)
+        plan["rows"][1]["steps"]["flag"] = ["closed", 0]
+        plan["rows"][2]["read"] = "wrong"
+        with self.assertRaisesRegex(ValueError, r"after \['ship'\]"):
+            verify(DEMO, plan)
+        plan["rows"][2]["read"] = "done"
+        with self.assertRaisesRegex(ValueError, r"after \['flag', 'flag'\]"):
+            verify(DEMO, plan)

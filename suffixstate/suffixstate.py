@@ -251,23 +251,25 @@ def verify(spec, plan):
     # A pair is visited once even if infinitely many histories reach it.
     start = (initial, new["initial"])
 
+    # An incorrect legacy transition can lead to a pair already seen via
+    # another route. Queue one separate failure node at the correct depth.
+    wrong_snapshot = object()
+
     def advance(pair, event):
         at, state = pair
-        return tuple(rows[at]["steps"][event]), new["steps"][state][event]
+        target = tuple(rows[at]["steps"][event])
+        if target[0] != old["steps"][at[0]][event]:
+            return wrong_snapshot
+        return target, new["steps"][state][event]
 
     histories, depth, representative = {}, {}, {}
     for pair, prev, event, length in reachable(start, advance, events):
-        at, state = pair
         histories[pair] = None if prev is None else (prev, event)
-        if (prev and old["steps"][prev[0][0]][event] != at[0]) or rows[at][
-            "read"
-        ] != new["read"][state]:
+        if pair is wrong_snapshot:
+            raise ValueError(f"wrong snapshot after {word_for(histories, pair)!r}")
+        at, state = pair
+        if rows[at]["read"] != new["read"][state]:
             raise ValueError(f"projection differs after {word_for(histories, pair)!r}")
-        for e in events:
-            if rows[at]["steps"][e][0] != old["steps"][at[0]][e]:
-                raise ValueError(
-                    f"wrong snapshot after {word_for(histories, pair) + [e]!r}"
-                )
         depth.setdefault(at, length)
         representative.setdefault(at, state)
     if depth.keys() != rows.keys():
