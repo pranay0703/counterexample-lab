@@ -48,3 +48,14 @@ the tie break, typed measurements and exclusion histogram. SQL embedded in
 the report is compared as data. Only the trusted source runs. The checker
 shares the SQLite measurement path and acceptance rules with the reducer,
 so both depend on the same engine version and build.
+
+### Which rows can be proved necessary before measuring?
+
+A narrow shortcut recognizes a single plain column selected from one
+untyped table with a text equality predicate. Losing any hit changes the
+answer size, even for duplicate output values. Count these subsets directly
+under `answer`. All other candidates still run twice per configuration.
+An aggregate, DISTINCT, LIMIT, collation or unrecognized syntax falls back
+to the unrestricted search. Verification always remeasures every rejected
+candidate up to the winning selection. The [public catalog comparison](../benchmarks/storage/)
+includes both the earlier full search and a deletion-based reducer.

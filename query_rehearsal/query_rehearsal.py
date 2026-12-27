@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 import sqlite3
 from itertools import combinations
 from pathlib import Path
@@ -34,7 +35,38 @@ def rejection(measured, original, threshold):
     return None
 
 
-def reduce_fixture(spec):
+# Deliberately limited to one scalar column and a literal text equality.
+# No DISTINCT, joins, aliases, rowid expressions, functions or collations.
+_NAME = r"[a-zA-Z_][a-zA-Z_0-9]*"
+_LOOKUP = re.compile(
+    rf"\s*SELECT\s+({_NAME})\s+FROM\s+({_NAME})\s+WHERE\s+({_NAME})\s*=\s*'([a-zA-Z0-9_-]+)'\s*;?\s*",
+    re.IGNORECASE | re.ASCII,
+)
+
+
+def required_keys(spec, original):
+    """Prove mandatory row identities for untyped single-table point lookups."""
+    match = _LOOKUP.fullmatch(spec["query"])
+    if not match or len(spec["tables"]) != 1:
+        return frozenset()
+    projection, name, column, text = match.groups()
+    table = spec["tables"].get(name)
+    if not table or any(
+        field not in table["columns"] for field in (projection, column)
+    ):
+        return frozenset()
+    index = table["columns"].index(column)
+    keys = frozenset(
+        (name, i) for i, row in enumerate(table["rows"]) if row[index] == text
+    )
+    # Equality on a bare no-affinity column has BINARY text semantics.
+    # A dropped hit reduces the result multiplicity even if values repeat.
+    if len(keys) != len(original["baseline"]["answer"]):
+        return frozenset()
+    return keys
+
+
+def reduce_fixture(spec, *, prune=True):
     original = compare(spec)
     threshold = spec["min_step_delta"]
     issue = rejection(original, original, threshold)
@@ -45,6 +77,7 @@ def reduce_fixture(spec):
         for name in sorted(spec["tables"])
         for i in range(len(spec["tables"][name]["rows"]))
     ]
+    required = required_keys(spec, original) if prune else frozenset()
     audit = []
     for n in range(len(keys) + 1):
         reasons = dict.fromkeys(
@@ -52,6 +85,9 @@ def reduce_fixture(spec):
         )
         audit.append({"size": n, "excluded": reasons})
         for selection in combinations(keys, n):
+            if required and not required.issubset(selection):
+                reasons["answer"] += 1
+                continue
             fixture = subset(spec, selection)
             measured = compare(fixture)
             issue = rejection(measured, original, threshold)
