@@ -1,0 +1,25 @@
+{
+  "from": "Arcade", "to": "Terminal", "start": 0,
+  "worlds": {
+    "east-road": {
+      "trips": [["bus","Arcade","Terminal",0,10],["rail","Arcade","Terminal",0,22],
+                ["east","Arcade","Terminal",5,12],["west","Arcade","Terminal",5,18]],
+      "news": [[4,"East open"]]
+    },
+    "east-rail": {
+      "trips": [["bus","Arcade","Terminal",0,22],["rail","Arcade","Terminal",0,10],
+                ["east","Arcade","Terminal",5,12],["west","Arcade","Terminal",5,18]],
+      "news": [[4,"East open"]]
+    },
+    "west-road": {
+      "trips": [["bus","Arcade","Terminal",0,10],["rail","Arcade","Terminal",0,22],
+                ["east","Arcade","Terminal",5,18],["west","Arcade","Terminal",5,12]],
+      "news": [[4,"West open"]]
+    },
+    "west-rail": {
+      "trips": [["bus","Arcade","Terminal",0,22],["rail","Arcade","Terminal",0,10],
+                ["east","Arcade","Terminal",5,18],["west","Arcade","Terminal",5,12]],
+      "news": [[4,"West open"]]
+    }
+  }
+}
