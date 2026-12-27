@@ -60,3 +60,9 @@ lower bound on the number of tags without invoking the compiler's
 partition refinement. The checker also verifies shortest back pointers,
 collision histories and the submitted suffix. The largest permitted
 models can have up to 262,144 table/state pairs.
+
+The [CPython decoder benchmark](../benchmarks/storage/) learns a 16-state
+machine by feeding text chunks to the standard library. A snapshot of its
+pending carriage return requires eight extra tags to recover all newline
+types seen so far. A smaller question can require less history. Reporting
+only whether styles are mixed takes five tags.
