@@ -62,3 +62,33 @@ python3 deferrals.py matrix.json --verify plan.json
 ```
 
 Supply the same weights and policy flags you used to create the plan. Each positive charge attaches to a required pair. Its two endpoints must each have capacity for it. Because every cover pays for at least one endpoint of each pair, the total charge is a lower bound. Matching this bound proves optimality. The verifier propagates implications of equality and constructs two opposite optimal completions to check every optional label. It never calls the flow optimizer.
+
+## When removing an entire side is useless
+
+The [public release experiment](../benchmarks/releases/withdrawals.py) uses
+16 FastAPI versions and 12 Starlette versions. Exactly 22 of 192 pairs
+satisfy the declared Starlette requirement. With unit costs the unconstrained
+minimum removes all 12 Starlette versions. A real compatibility policy may
+require at least one known pair to survive.
+
+Protect each accepted pair in turn. Give its endpoints a price of one more
+than the total ordinary price. Removing every other release is feasible,
+so an optimum cannot remove either protected endpoint. Unit-cost withdrawals
+now range from 20 to 26. A second policy prices each release at one plus the
+number of accepted partners. Its optimum ranges from 50 to 68. Both are
+modeled prices. Metadata agreement says nothing about test results or the
+rest of the dependency graph. The benchmark isolates the deferral solver,
+excluding Git and package installation.
+
+| Cost of 22 decisions, median | Mergegrid | NetworkX Edmonds–Karp | NetworkX preflow-push |
+|---|---:|---:|---:|
+| Unit | 3.715 ms | 8.909 ms | 13.853 ms |
+| Partner count plus one | 4.418 ms | 10.447 ms | 14.156 ms |
+
+[Recorded timings](../benchmarks/releases/withdrawals-arm64.json) use
+24 balanced method permutations after a warmup, including graph construction.
+NetworkX computes [minimum cut value](https://networkx.org/documentation/stable/reference/algorithms/generated/networkx.algorithms.flow.minimum_cut_value.html).
+Mergegrid additionally constructs a withdrawal set, membership classification
+and a charge certificate. Only the objective is compared across methods.
+A separate test enumerates protected Starlette subsets and verifies each
+certificate. [Reproduction details](../benchmarks/releases/).

@@ -42,7 +42,7 @@ def problem(scan, weights, mode):
     return rows, cols, required, costs, missing
 
 
-def reachable(graph, source):
+def reachable(graph, source, stop=None):
     parent = {source: None}
     queue = deque([source])
     while queue:
@@ -50,6 +50,8 @@ def reachable(graph, source):
         for other, capacity in graph[node].items():
             if capacity > 0 and other not in parent:
                 parent[other] = node
+                if other is stop:
+                    return parent
                 queue.append(other)
     return parent
 
@@ -67,10 +69,12 @@ def solve(scan, weights=None, mode="conservative"):
         edge(source, x, costs[x])
     for y in cols:
         edge(y, sink, costs[y])
+    prohibit = 1 + sum(costs.values())
     for x, y in required:
-        edge(x, y, 1 + sum(costs.values()))
+        edge(x, y, prohibit)
 
-    while sink in (parents := reachable(residual, source)):
+    # Only the final, unsuccessful traversal needs the full source side.
+    while sink in (parents := reachable(residual, source, sink)):
         node = sink
         path = []
         while node != source:
