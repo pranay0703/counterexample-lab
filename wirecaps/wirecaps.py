@@ -1,0 +1,124 @@
+"""Find a shortest shared DEFLATE dictionary under hard per-file byte limits."""
+
+import argparse
+import json
+import zlib
+from itertools import combinations, permutations
+from pathlib import Path
+
+DEMO = {
+    "atoms": ["customer_id", "customer_name"],
+    "files": [
+        {"text": "customer_name14", "cap": 6},
+        {"text": "customer_id:79", "cap": 8},
+    ],
+}
+
+
+def encode(payload, dictionary):
+    compressor = zlib.compressobj(level=9, wbits=-15, zdict=dictionary)
+    blob = compressor.compress(payload) + compressor.flush()
+    reader = zlib.decompressobj(wbits=-15, zdict=dictionary)
+    if (
+        reader.decompress(blob) + reader.flush() != payload
+        or not reader.eof
+        or reader.unused_data
+    ):
+        raise RuntimeError("DEFLATE round trip failed")
+    return blob
+
+
+def solve(spec, base=Path(".")):
+    atoms = spec["atoms"]
+    files = spec["files"]
+    if (
+        not isinstance(atoms, list)
+        or len(atoms) > 6
+        or not all(isinstance(a, str) and a for a in atoms)
+    ):
+        raise ValueError("supply 0..6 nonempty string atoms")
+    atoms = [s.encode() for s in atoms]
+    if sum(map(len, atoms)) > 32768 or len(set(atoms)) != len(atoms):
+        raise ValueError("use distinct atoms totalling at most 32768 bytes")
+    if not isinstance(files, list) or not 1 <= len(files) <= 10:
+        raise ValueError("supply 1..10 files")
+    payloads = []
+    caps = []
+    for f in files:
+        if type(f["cap"]) is not int or f["cap"] < 0:
+            raise ValueError("caps must be nonnegative integers")
+        if ("text" in f) == ("path" in f):
+            raise ValueError("supply either text or path per file")
+        if "path" in f:
+            with (base / f["path"]).open("rb") as stream:
+                payload = stream.read(32769)
+        elif isinstance(f["text"], str):
+            payload = f["text"].encode()
+        else:
+            raise ValueError("expected a string")
+        if len(payload) > 32768:
+            raise ValueError("maximum payload size is 32768 bytes")
+        payloads.append(payload)
+        caps.append(f["cap"])
+
+    def materialize(order):
+        return b"".join(atoms[i] for i in order)
+
+    def measure(order):
+        dictionary = materialize(order)
+        sizes = [len(encode(p, dictionary)) for p in payloads]
+        failures = sum(1 << i for i, n in enumerate(sizes) if n > caps[i])
+        return {
+            "order": order,
+            "bytes": len(dictionary),
+            "sizes": sizes,
+            "failure_mask": failures,
+        }
+
+    rows = [
+        measure(order)
+        for n in range(len(atoms) + 1)
+        for order in permutations(range(len(atoms)), n)
+    ]
+    rows.sort(key=lambda r: (r["bytes"], sum(r["sizes"]), r["order"]))
+    report = {
+        "zlib": zlib.ZLIB_RUNTIME_VERSION,
+        "candidates": len(rows),
+        "caps": caps,
+        "baseline": rows[0]["sizes"],
+    }
+    solution = next((r for r in rows if not r["failure_mask"]), None)
+    if solution:
+        report["solution"] = solution
+        report["dictionary_hex"] = materialize(solution["order"]).hex()
+        return report
+
+    masks = sorted({r["failure_mask"] for r in rows})
+    for count in range(1, len(files) + 1):
+        for subset in combinations(range(len(files)), count):
+            bits = sum(1 << i for i in subset)
+            if all(bits & m for m in masks):
+                report["minimum_conflict"] = subset
+                report["failure_masks"] = masks
+                report["relax_one"] = {}
+                for i in range(len(files)):
+                    best = min(
+                        (r for r in rows if r["failure_mask"] == 1 << i),
+                        key=lambda r: r["sizes"][i],
+                        default=None,
+                    )
+                    report["relax_one"][i] = best
+                return report
+    raise AssertionError("missing conflict")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("spec", help="JSON file or demo")
+    args = parser.parse_args()
+    try:
+        path = Path(args.spec)
+        data = DEMO if args.spec == "demo" else json.loads(path.read_text())
+        print(json.dumps(solve(data, path.parent), indent=2))
+    except (KeyError, OSError, ValueError, TypeError) as exc:
+        parser.error(str(exc))
