@@ -33,8 +33,26 @@ Use the first plan to minimize counter storage or the second to minimize transfe
 - The objective fails when more than `max_slow` requests exceed `slow_above` across the whole horizon, including pre-reset traffic.
 - All base instruments stay in place. Choose any subset of `extra_scrapes` and `extra_buckets`. Counters cost one unit each and every scrape reads them all. The frontier contains one plan per nondominated pair of total counter count and total values read.
 
-The solver groups histories by the entire scrape transcript. A group containing both verdicts disproves identifiability. Witnesses minimize the total number of requests across both histories, breaking ties lexicographically. Plans already dominated by a successful budget can be skipped. A collision with every optional instrument enabled proves that no subset works.
+The reference solver groups histories by the entire scrape transcript. A group containing both verdicts disproves identifiability. Witnesses minimize the total number of requests across both histories, breaking ties lexicographically. Plans already dominated by a successful budget can be skipped. A collision with every optional instrument enabled proves that no subset works.
 
-This is an exact analysis of a **bounded model**. A null witness means the verdict is determined in this model, including when all histories have the same verdict. It says nothing about unknown resets, concurrent completions, jitter, sampling errors or arbitrary production traffic. Searches are limited to 12 ticks, 10 optional instruments, 30,000 histories and a history count times plan count of 1,000,000. The solver performs additional witness checks for each returned plan.
+This is an exact analysis of a **bounded model**. A null witness means the verdict is determined in this model, including when all histories have the same verdict. It says nothing about unknown resets, concurrent completions, jitter, sampling errors or arbitrary production traffic. Both engines allow at most ten optional instruments. The exhaustive reference allows up to 12 ticks, 30,000 histories and one million history/plan combinations before deletion checks.
 
 [Prometheus histogram guidance](https://prometheus.io/docs/practices/histograms/) describes cumulative buckets and threshold selection. [Histogram Bucket Designer](https://protooli.com/histogram-buckets/) helps choose boundaries. Scrapetwins jointly varies scrape times and bucket bounds under resets and supplies concrete counterexamples. It does not run PromQL or simulate its rate extrapolation.
+
+## Scaling beyond enumeration
+
+```sh
+python3 scrapetwins.py medium.json --engine exhaustive
+python3 scrapetwins.py medium.json --engine blocks
+python3 scrapetwins.py stress.json --stats
+```
+
+The first two commands return the same full report, including tie-breaking and every deletion witness. The third models 48 ticks and five possibilities per tick, or **5⁴⁸ histories**. It constructs 490 histograms across six cached interval tables. The result requires all three pre-reset readings and the extra bucket at 2. A histogram here represents a multiset of readings within one interval, not a complete history.
+
+### Why the compression is exact
+
+1. Split the timeline at scrapes and resets. Within each reset period, two sequences have identical cumulative readings exactly when their observed interval increments agree. Any tail erased by a reset or left after the final scrape is invisible.
+2. Within one observed interval only the multiset matters. Enumerate each multiset once in sorted order, with idle ticks first. For every increment and slow count, keep the earliest representative in lexicographic order. Pair representatives producing the same increment. In an invisible tail, idleness is optimal on the passing side and only slow requests can help the failing side.
+3. Combine intervals by dynamic programming on the two running slow counts. Discard a passing prefix above the allowance and saturate the failing count at the first violation. Equal states have identical continuations. Keep the minimum total request count, breaking ties by the two prefixes. Replay each returned pair with the original counter implementation.
+
+The default `blocks` engine allows up to 64 ticks. Its limits are 40,000 histograms per interval table, 250,000 across the run, and two million local pairings plus attempted joins. Work includes the budget search and deletion checks. A long unobserved gap is cheap. A long observed interval with many allowed latencies may exhaust the budget. That produces an error, never a false guarantee.

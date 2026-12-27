@@ -80,6 +80,6 @@ class ScrapeTests(unittest.TestCase):
             )
 
     def test_reject_resource_exhaustion_and_duplicate_scrapes(self):
-        for change in ({"ticks": 12}, {"extra_scrapes": [4]}, {"latencies": [True]}):
+        for change in ({"ticks": 65}, {"extra_scrapes": [4]}, {"latencies": [True]}):
             with self.assertRaises(ValueError):
                 analyze(dict(DEMO, **change))

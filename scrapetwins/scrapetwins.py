@@ -3,8 +3,14 @@
 import argparse
 import json
 import sys
+from dataclasses import asdict
 from itertools import product
 from pathlib import Path
+
+if __package__:
+    from .blocks import Blocks
+else:
+    from blocks import Blocks
 
 DEMO = {
     "ticks": 4,
@@ -19,12 +25,15 @@ DEMO = {
 }
 
 
-def validate(spec):
+def validate(spec, engine="blocks"):
     if not isinstance(spec, dict) or set(spec) != set(DEMO):
         raise ValueError(f"expected exactly these fields: {', '.join(DEMO)}")
     n = spec["ticks"]
-    if type(n) is not int or not 1 <= n <= 12:
-        raise ValueError("ticks must be an integer in 1..12")
+    if engine not in ("blocks", "exhaustive"):
+        raise ValueError("unknown search engine")
+    bound = 64 if engine == "blocks" else 12
+    if type(n) is not int or not 1 <= n <= bound:
+        raise ValueError(f"ticks must be an integer in 1..{bound}")
     for key in (
         "latencies",
         "reset_before",
@@ -52,7 +61,11 @@ def validate(spec):
             raise ValueError(f"{key} must be a nonnegative integer")
     options = len(spec["extra_buckets"]) + len(spec["extra_scrapes"])
     histories = (len(spec["latencies"]) + 1) ** n
-    if options > 10 or histories > 30000 or histories * 2**options > 1_000_000:
+    if options > 10:
+        raise ValueError("expected at most ten optional instruments")
+    if engine == "exhaustive" and (
+        histories > 30000 or histories * 2**options > 1_000_000
+    ):
         raise ValueError(
             "search exceeds 10 options, 30000 histories or 1000000 history/plan evaluations"
         )
@@ -109,8 +122,7 @@ def subsets(items):
         yield [x for i, x in enumerate(items) if mask & (1 << i)]
 
 
-def analyze(spec):
-    validate(spec)
+def reference_search(spec):
     alphabet = [0, *sorted(spec["latencies"])]
     histories = [
         (
@@ -121,16 +133,46 @@ def analyze(spec):
         for h in product(alphabet, repeat=spec["ticks"])
     ]
     resets = set(spec["reset_before"])
+
+    def search(times, bounds, *, minimize=False):
+        return collision(histories, resets, times, bounds, minimize=minimize)
+
+    return search
+
+
+def block_search(model):
+    def search(times, bounds, *, minimize=False):
+        pair = model.find(times, bounds)
+        if pair is None:
+            return None
+        size, good, bad = pair
+        rows = record(good, model.resets, times, bounds)
+        if (
+            rows != record(bad, model.resets, times, bounds)
+            or sum(x > model.slow for x in good) > model.limit
+            or sum(x > model.slow for x in bad) <= model.limit
+        ):
+            raise RuntimeError("compressed witness failed replay")
+        return {
+            "requests": size,
+            "pass": list(good),
+            "fail": list(bad),
+            "shared_rows": [list(row) for row in rows],
+        }
+
+    return search
+
+
+def analyze(spec, *, engine="blocks", stats=False):
+    validate(spec, engine)
+    model = Blocks(spec) if engine == "blocks" else None
+    search = block_search(model) if model else reference_search(spec)
     scrapes, buckets = sorted(spec["scrapes"]), sorted(spec["buckets"])
-    witness = collision(histories, resets, scrapes, buckets, minimize=True)
+    witness = search(scrapes, buckets, minimize=True)
     # An indistinguishable pair under every probe also defeats every subset.
     all_times = sorted(scrapes + spec["extra_scrapes"])
     all_bins = sorted(buckets + spec["extra_buckets"])
-    impossible = (
-        collision(histories, resets, all_times, all_bins, minimize=True)
-        if witness
-        else None
-    )
+    impossible = search(all_times, all_bins, minimize=True) if witness else None
     frontier = {}
     if not impossible:
         for times in subsets(sorted(spec["extra_scrapes"])):
@@ -142,7 +184,7 @@ def analyze(spec):
                 cost = (counters, counters * len(when))
                 if any(a <= cost[0] and b <= cost[1] for a, b in frontier):
                     continue
-                if witness and collision(histories, resets, when, bounds):
+                if witness and search(when, bounds):
                     continue
                 frontier = {
                     (a, b): p
@@ -165,9 +207,7 @@ def analyze(spec):
                     continue
                 reduced = dict(plan)
                 reduced[key] = [x for x in plan[key] if x != item]
-                twin = collision(
-                    histories,
-                    resets,
+                twin = search(
                     reduced["scrapes"],
                     reduced["buckets"],
                     minimize=True,
@@ -175,8 +215,8 @@ def analyze(spec):
                 plan["drop_tests"].append(
                     {"remove_from": key, "value": item, "witness": twin}
                 )
-    return {
-        "histories": len(histories),
+    result = {
+        "histories": (1 + len(spec["latencies"])) ** spec["ticks"],
         "base": {"scrapes": scrapes, "buckets": buckets, "witness": witness},
         "frontier": [frontier[c] for c in sorted(frontier)],
         "impossible_even_with_all": {
@@ -188,10 +228,21 @@ def analyze(spec):
         else None,
     }
 
+    if stats:
+        result["stats"] = {
+            "engine": engine,
+            **(asdict(model.work) if model else {"materialized": result["histories"]}),
+        }
+    return result
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("spec", help="JSON file, '-' for stdin, or 'demo'")
+    parser.add_argument("--engine", choices=["blocks", "exhaustive"], default="blocks")
+    parser.add_argument(
+        "--stats", action="store_true", help="report engine-specific work counters"
+    )
     args = parser.parse_args()
     try:
         if args.spec == "demo":
@@ -203,7 +254,7 @@ def main():
                 else Path(args.spec).read_text(encoding="utf-8")
             )
             spec = json.loads(text)
-        print(json.dumps(analyze(spec), indent=2))
+        print(json.dumps(analyze(spec, engine=args.engine, stats=args.stats), indent=2))
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
 
