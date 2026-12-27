@@ -176,13 +176,44 @@ def analyze(data, spec):
     }
 
 
+def resolve(report, answers):
+    """Apply the selected questionnaire to a fresh report, preserving JSON types."""
+    plan = report["plan"]
+    if plan["status"] == "unresolved":
+        raise ValueError("no sufficient questionnaire, add distinguishing questions")
+    chosen = plan["chosen"]
+    if not isinstance(answers, list) or len(answers) != len(chosen):
+        raise ValueError(f"expected an array of {len(chosen)} replies in chosen order")
+    survivors = []
+    for world in report["worlds"]:
+        expected = (world["answers"][i] for i in chosen)
+        if all(
+            type(a) is type(b) and a == b
+            for a, b in zip(expected, answers, strict=True)
+        ):
+            survivors.append(world)
+    if not survivors:
+        raise ValueError("no valid pipeline matches those answers")
+    totals = {w["sum"] for w in survivors}
+    if len(totals) != 1:
+        raise ValueError("the selected answers leave multiple totals")
+    return {"sum": totals.pop(), "pipelines": [w["id"] for w in survivors]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="mode", required=True)
-    commands.add_parser("demo")
+    demo = commands.add_parser("demo")
     scan = commands.add_parser("analyze")
     scan.add_argument("csv", type=Path)
     scan.add_argument("spec", type=Path)
+    for command in [demo, scan]:
+        command.add_argument(
+            "--answers",
+            type=json.loads,
+            default=argparse.SUPPRESS,
+            help="JSON array in chosen order",
+        )
     args = parser.parse_args()
     file = getattr(args, "csv", Path(__file__).with_name("demo.csv"))
     spec = getattr(args, "spec", Path(__file__).with_name("demo.json"))
@@ -191,6 +222,8 @@ def main():
             result = analyze(
                 stream.read(LIMIT + 1), json.loads(spec.read_text(encoding="utf-8"))
             )
+        if hasattr(args, "answers"):
+            result = resolve(result, args.answers)
     except (OSError, ValueError, TypeError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2))

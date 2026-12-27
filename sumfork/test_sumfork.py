@@ -4,7 +4,7 @@ import unittest
 from itertools import product
 from pathlib import Path
 
-from sumfork import analyze, distinguish
+from sumfork import analyze, distinguish, resolve
 
 HERE = Path(__file__).parent
 
@@ -101,3 +101,27 @@ class SumTests(unittest.TestCase):
                 )
             else:
                 self.assertEqual(plan["status"], "unresolved")
+
+    def test_all_answer_classes(self):
+        report = analyze(self.data, self.spec)
+        for world in report["worlds"]:
+            answers = [world["answers"][j] for j in report["plan"]["chosen"]]
+            decision = resolve(report, answers)
+            self.assertEqual(world["sum"], decision["sum"])
+            self.assertIn(world["id"], decision["pipelines"])
+        self.assertEqual(
+            resolve(report, [True, "1250"]), {"sum": "3750", "pipelines": [0, 4]}
+        )
+        for invalid in [[0, "1250"], [True, 1250], [True], [True, "1251"], None, {}]:
+            with self.assertRaises(ValueError):
+                resolve(report, invalid)
+
+    def test_no_questions(self):
+        self.spec["questions"] = []
+        with self.assertRaisesRegex(ValueError, "no sufficient"):
+            resolve(analyze(self.data, self.spec), [])
+        self.spec["pipelines"] = [{}]
+        self.assertEqual(
+            resolve(analyze(self.data, self.spec), []),
+            {"sum": "4750", "pipelines": [0]},
+        )

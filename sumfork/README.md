@@ -4,6 +4,7 @@
 
 ```sh
 python3 sumfork.py demo
+python3 sumfork.py demo --answers '[true, "1.25"]'
 python3 sumfork.py analyze demo.csv demo.json
 python3 -m unittest
 ```
@@ -23,7 +24,7 @@ Is the first row a header? Does the comma indicate thousands or a decimal fracti
 | Header | 3750 | 3.75 |
 | Data | 4750 | 4.75 |
 
-The result chooses questions **[1, 3]**, indexed from zero. Ask whether the first row is a header (cost 1), then ask the normalized value of the second record (cost 2). Asking about the decimal convention directly costs 4 in this example. Asking about encoding would distinguish two pipelines that agree on the sum. The response `[true, "1.25"]` selects 3.75. Match responses against the corresponding positions in each world's `answers` array.
+The result chooses questions **[1, 3]**, indexed from zero. Ask whether the first row is a header (cost 1), then ask the normalized value of the second record (cost 2). Asking about the decimal convention directly costs 4 in this example. Asking about encoding would distinguish two pipelines that agree on the sum. The response `[true, "1.25"]` selects 3.75. Pass `--answers` to either command with a JSON array in the order of `chosen`. Record values are strings, even for integers. The result names the sum and all compatible original pipeline IDs. For example, `[true, "1250"]` leaves both 0 and 4. The resolver rejects a numeric 1 in place of a Boolean, inconsistent replies and plans with no sufficient questionnaire. Use `[]` when the plan needs no questions.
 
 ## Model your file
 
