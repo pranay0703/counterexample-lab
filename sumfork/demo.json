@@ -1,0 +1,16 @@
+{
+  "pipelines": [
+    {"decimal": ".", "header": true},
+    {"decimal": ",", "header": true},
+    {"decimal": ".", "header": false},
+    {"decimal": ",", "header": false},
+    {"decimal": ".", "header": true, "encoding": "latin-1"}
+  ],
+  "questions": [
+    {"field": "encoding", "cost": 1},
+    {"field": "header", "cost": 1},
+    {"field": "decimal", "cost": 4},
+    {"record": 2, "cost": 2},
+    {"record": 1, "cost": 3}
+  ]
+}
