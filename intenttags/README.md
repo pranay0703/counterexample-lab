@@ -78,6 +78,13 @@ and checks that the supplied conflicts cover every partition pair. Any smaller
 alphabet could also be used with *k − 1* tags, so this excludes them too.
 An alphabet of one needs zero additional bits.
 
+The compiler drops a conflict whenever another recorded conflict fits inside
+it. Any encoder collapsing the larger rectangle must also collapse the smaller
+one. This pruning preserves coverage without guaranteeing the smallest
+possible proof. The demo retains eleven rectangles to cover sixteen partition
+pairs. Verification rejects duplicate rectangles, repeated indices, axes that
+span visible values and encoder entries outside the declared histories.
+
 This is a single simultaneous exchange with ordered roles and a finite,
 complete policy. No multi-round convergence, privacy guarantee or automatic
 extraction of user intent is implied. The objective minimizes the larger

@@ -98,6 +98,44 @@ class CompilerTests(unittest.TestCase):
             with self.subTest(cell=cell), self.assertRaises(ValueError):
                 solve(spec)
 
+    def test_no_extra_or_repeated_policy_entries(self):
+        for item in (
+            "extra_history",
+            "extra_side",
+            "duplicate_axis",
+            "duplicate_rectangle",
+        ):
+            report = solve(DEMO)
+            rectangles = report["lower_bound"]["rectangles"]
+            if item == "extra_history":
+                report["encoders"]["left"]["undeclared"] = 0
+            elif item == "extra_side":
+                report["encoders"]["third"] = {}
+            elif item == "duplicate_axis":
+                rectangles[0][0].append(rectangles[0][0][0])
+            else:
+                rectangles.append(rectangles[0])
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                verify(DEMO, report)
+
+    def test_larger_conflicts_are_subsumed(self):
+        from intenttags import remove_supersets
+
+        conflicts = {
+            ((0, 1), (1,)),
+            ((0, 1, 2), (0, 1)),
+            ((0, 2), (1, 2)),
+            ((0, 1), (0, 1)),
+        }
+        self.assertEqual(
+            list(remove_supersets(conflicts)), [[[0, 1], [1]], [[0, 2], [1, 2]]]
+        )
+        report = solve(DEMO)
+        self.assertTrue(verify(DEMO, report))
+        for (a, b), (c, d) in combinations(report["lower_bound"]["rectangles"], 2):
+            self.assertFalse(set(a) <= set(c) and set(b) <= set(d))
+            self.assertFalse(set(c) <= set(a) and set(d) <= set(b))
+
 
 if __name__ == "__main__":
     unittest.main()

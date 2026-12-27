@@ -68,6 +68,31 @@ def blocks(views, tags):
     return [(key, tuple(indices)) for key, indices in partition.items()]
 
 
+def remove_supersets(rectangles):
+    """Discard a conflict if a recorded subrectangle already forbids it."""
+
+    # Encoding each axis as six bits bounds this submask search by 3^12
+    # across *all* possible rectangles, including the empty axes we skip.
+    def mask(indices):
+        return sum(1 << i for i in indices)
+
+    def subsets(universe):
+        bits = universe
+        while bits:
+            yield bits
+            bits = (bits - 1) & universe
+
+    seen = {(mask(rows), mask(cols)) for rows, cols in rectangles}
+    for rows, cols in sorted(rectangles):
+        key = mask(rows), mask(cols)
+        if not any(
+            (i, j) != key and (i, j) in seen
+            for i in subsets(key[0])
+            for j in subsets(key[1])
+        ):
+            yield [list(rows), list(cols)]
+
+
 def solve(spec):
     left, right, matrix = parse(spec)
     proof = None
@@ -105,7 +130,7 @@ def solve(spec):
         proof = {
             "alphabet": size,
             "assignments": tried,
-            "rectangles": [[list(rows), list(cols)] for rows, cols in sorted(rejected)],
+            "rectangles": list(remove_supersets(rejected)),
         }
     raise RuntimeError("distinct tags should suffice for nonempty allowed sets")
 
@@ -132,8 +157,18 @@ def verify(spec, report):
         type(size) is int and 1 <= size <= max(len(left), len(right)),
         "invalid alphabet",
     )
+    require(
+        isinstance(report["encoders"], dict)
+        and set(report["encoders"]) == {"left", "right"},
+        "unexpected encoder roles",
+    )
     keys = {}
     for side in ("left", "right"):
+        mapping = report["encoders"][side]
+        require(
+            isinstance(mapping, dict) and set(mapping) == {h["id"] for h in spec[side]},
+            "unexpected history IDs",
+        )
         keys[side] = []
         for h in spec[side]:
             tag = report["encoders"][side][h["id"]]
@@ -177,6 +212,7 @@ def verify(spec, report):
         "incorrect search count",
     )
     coverage = [0] * len(lparts)
+    seen = set()
     for rows, cols in proof["rectangles"]:
         for indices, side in ((rows, left), (cols, right)):
             require(
@@ -185,6 +221,14 @@ def verify(spec, report):
                 and all(type(i) is int and 0 <= i < len(side) for i in indices),
                 "bad rectangle",
             )
+            require(
+                len(set(indices)) == len(indices)
+                and len({side[i] for i in indices}) == 1,
+                "repeated or distinguishable histories",
+            )
+        key = frozenset(rows), frozenset(cols)
+        require(key not in seen, "duplicate rectangle")
+        seen.add(key)
         first = matrix[rows[0]][cols[0]]
         require(
             not any(
