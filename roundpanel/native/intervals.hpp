@@ -97,14 +97,9 @@ inline void validate(const std::vector<Observation>& panel) {
         throw std::runtime_error("requires ties-to-even and gradual underflow");
 }
 
-}  // namespace detail
-
-// Reuse every interval when several kernels processed the same input rows.
-// The first report matches panel.sum. Additional targets are indexed by row.
-inline std::vector<Report> count_many(const std::vector<Observation>& panel,
-                                     const std::vector<std::vector<double>>& alternatives,
-                                     Limits limits = {}) {
-    detail::validate(panel);
+inline void validate_targets(const std::vector<Observation>& panel,
+                             const std::vector<std::vector<double>>& alternatives) {
+    validate(panel);
     if (alternatives.size() > 31)
         throw std::invalid_argument("expected at most 31 additional targets");
     for (const auto& sums : alternatives) {
@@ -114,6 +109,16 @@ inline std::vector<Report> count_many(const std::vector<Observation>& panel,
             if (!std::isfinite(v))
                 throw std::invalid_argument("nonfinite target");
     }
+}
+
+}  // namespace detail
+
+// Reuse every interval when several kernels processed the same input rows.
+// The first report matches panel.sum. Additional targets are indexed by row.
+inline std::vector<Report> count_many(const std::vector<Observation>& panel,
+                                     const std::vector<std::vector<double>>& alternatives,
+                                     Limits limits = {}) {
+    detail::validate_targets(panel, alternatives);
     const auto n = panel.front().x.size();
     Report report;
     // Cells cover inclusive intervals. Maps keep node addresses stable, and

@@ -124,6 +124,12 @@ def compare_kernels(inputs, targets, engine):
     return _replay(panels, _run(engine, payload, "--batch"))
 
 
+def compare_ranks(inputs, targets, engine):
+    """Count ordered trees at widths up to 12 without materializing all observations."""
+    payload, panels = _encode_targets(inputs, targets)
+    return _replay(panels, _run(engine, payload, "--ranks"))
+
+
 def compare_panels(groups, engine):
     """Share one launch across independent panels, each with its own targets."""
     if not isinstance(groups, list) or not 1 <= len(groups) <= 8:
@@ -150,7 +156,13 @@ if __name__ == "__main__":
     parser.add_argument(
         "--engine", type=Path, required=True, help="trusted compiled count executable"
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--ranks",
+        action="store_true",
+        help="same as --batch for panels with up to 12 operands, using dense tree ranks",
+    )
+    mode.add_argument(
         "--batch",
         action="store_true",
         help="read an object with inputs and named targets",
@@ -164,11 +176,11 @@ if __name__ == "__main__":
             if path.stat().st_size > 131072:
                 raise ValueError("panel exceeds 128 KiB")
             data = json.loads(path.read_text(encoding="utf-8"))
-        result = (
-            compare_kernels(data["inputs"], data["targets"], args.engine.resolve())
-            if args.batch
-            else count(data, args.engine.resolve())
-        )
+        if args.batch or args.ranks:
+            runner = compare_ranks if args.ranks else compare_kernels
+            result = runner(data["inputs"], data["targets"], args.engine.resolve())
+        else:
+            result = count(data, args.engine.resolve())
         print(json.dumps(result, indent=2))
     except (
         ValueError,

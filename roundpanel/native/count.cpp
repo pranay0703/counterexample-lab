@@ -1,4 +1,4 @@
-#include "intervals.hpp"
+#include "ranks.hpp"
 
 #include <charconv>
 #include <iostream>
@@ -31,13 +31,14 @@ std::vector<sums::Observation> input() {
     return panel;
 }
 
-void emit(const sums::Report& r) {
+void emit(const sums::Report& r, bool dense) {
     std::cout << "{\"searched\":" << r.searched
-              << ",\"compatible_count\":" << r.compatible_count
-              << ",\"states\":" << r.states
+              << ",\"compatible_count\":" << r.compatible_count;
+    if (!dense)
+        std::cout << ",\"states\":" << r.states
               << ",\"combinations\":" << r.combinations
-              << ",\"root_signatures\":" << r.root_signatures
-              << ",\"prefix_matches\":[";
+              << ",\"root_signatures\":" << r.root_signatures;
+    std::cout << ",\"prefix_matches\":[";
     for (std::size_t i = 0; i < r.prefix_matches.size(); ++i) {
         if (i)
             std::cout << ',';
@@ -49,7 +50,7 @@ void emit(const sums::Report& r) {
     std::cout << "]}";
 }
 
-std::vector<sums::Report> solve(bool batch) {
+std::vector<sums::Report> solve(bool batch, bool dense) {
     const auto panel = input();
     int extra = 0;
     if (batch && (!(std::cin >> extra) || extra < 0 || extra > 31))
@@ -58,6 +59,8 @@ std::vector<sums::Report> solve(bool batch) {
     for (auto& row : targets)
         for (std::size_t j = 0; j < panel.size(); ++j)
             row.push_back(sums::value(read_number()));
+    if (dense)
+        return sums::ranks::count(panel, targets);
     return sums::count_many(panel, targets);
 }
 
@@ -66,9 +69,10 @@ std::vector<sums::Report> solve(bool batch) {
 int main(int argc, char** argv) {
     try {
         const bool groups = argc == 2 && std::string(argv[1]) == "--panels";
-        const bool batch = groups || (argc == 2 && std::string(argv[1]) == "--batch");
+        const bool dense = argc == 2 && std::string(argv[1]) == "--ranks";
+        const bool batch = dense || groups || (argc == 2 && std::string(argv[1]) == "--batch");
         if (argc != 1 && !batch)
-            throw std::invalid_argument("usage: count [--batch|--panels]");
+            throw std::invalid_argument("usage: count [--batch|--panels|--ranks]");
         int n = 1;
         if (groups && (!(std::cin >> n) || n < 1 || n > 8))
             throw std::invalid_argument("expected 1..8 panels");
@@ -76,7 +80,7 @@ int main(int argc, char** argv) {
         // malformed or over-budget inputs never produce partial answers.
         std::vector<std::vector<sums::Report>> reports;
         for (int i = 0; i < n; ++i)
-            reports.push_back(solve(batch));
+            reports.push_back(solve(batch, dense));
         std::cin >> std::ws;
         if (!std::cin.eof())
             throw std::invalid_argument("extra input after the panel");
@@ -90,7 +94,7 @@ int main(int argc, char** argv) {
             for (std::size_t k = 0; k < reports[i].size(); ++k) {
                 if (k)
                     std::cout << ',';
-                emit(reports[i][k]);
+                emit(reports[i][k], dense);
             }
             if (batch)
                 std::cout << ']';

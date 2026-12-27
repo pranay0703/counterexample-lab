@@ -1,4 +1,4 @@
-#include "intervals.hpp"
+#include "ranks.hpp"
 
 #include <iostream>
 
@@ -65,6 +65,23 @@ int main() {
     rejects<std::invalid_argument>([&] { sums::count_many(demo, {{2, NAN}}); });
     const auto signed_zero = sums::count_many({{{-0.0, -0.0}, 0.0}}, {{-0.0}});
     check(signed_zero[0].compatible_count == 0 && signed_zero[1].compatible_count == 1);
+
+    const auto zeros = sums::ranks::count({{{-0.0, -0.0}, 0.0}}, {{-0.0}});
+    check(zeros[0].compatible_count == 0 && zeros[1].compatible_count == 1);
+    std::vector<sums::Observation> dense(32, {std::vector<double>(12, 1.0), 12});
+    auto many_targets = sums::ranks::count(dense,
+                                             std::vector<std::vector<double>>(31,
+                                                 std::vector<double>(32, 13)));
+    check(many_targets[0].compatible_count == 58786);
+    replay(many_targets[0], dense[0]);
+    check(many_targets[31].postfix.empty() && many_targets[31].prefix_matches.back() == 0);
+    rejects<std::invalid_argument>([] { sums::ranks::count({{std::vector<double>(13), 0}}, {}); });
+    rejects<std::invalid_argument>([&] { sums::ranks::count(demo, {{2}}); });
+    rejects<std::invalid_argument>([&] { sums::ranks::count(demo, {{1, INFINITY}}); });
+    // Even after every target is eliminated, a later overflowing row invalidates the panel.
+    rejects<std::overflow_error>([] {
+        sums::ranks::count({{{1, 1}, 0}, {{DBL_MAX, DBL_MAX}, 0}}, {});
+    });
 
     // Each individual row has a solution but requires a different root split.
     const sums::Observation left{{h, -h, 1}, 1}, right{{1, h, -h}, 1};

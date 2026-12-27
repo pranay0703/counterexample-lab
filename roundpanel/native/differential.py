@@ -11,7 +11,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from native import compare_kernels, compare_panels, count, encode  # noqa: E402
+from native import (  # noqa: E402
+    compare_kernels,
+    compare_panels,
+    compare_ranks,
+    count,
+    encode,
+)
 
 from roundpanel import evaluate, trees  # noqa: E402
 
@@ -129,7 +135,13 @@ def main(engine):
             "duplicate": original,
         }
         batch = compare_kernels([row["x"] for row in panel], targets, engine)
+        dense = compare_ranks([row["x"] for row in panel], targets, engine)
         for name, values in targets.items():
+            for field in ("searched", "compatible_count", "prefix_matches"):
+                check(
+                    batch[name][field] == dense[name][field],
+                    f"rank mismatch at {field}",
+                )
             comparison = [
                 dict(row, sum=y) for row, y in zip(panel, values, strict=True)
             ]
@@ -142,7 +154,12 @@ def main(engine):
     }
     rows = read()
     all_years = compare_kernels(rows, targets, engine)
+    dense = compare_ranks(rows, targets, engine)
     for name, report in all_years.items():
+        check(
+            dense[name]["prefix_matches"] == report["prefix_matches"],
+            "dense prefix mismatch",
+        )
         check(
             report["prefix_matches"] == archived["all_years"][name],
             "wrong archived prefix count",

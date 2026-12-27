@@ -94,3 +94,21 @@ Each report includes `prefix_matches`. Item i counts trees explaining observatio
 [Thirty-two years, twelve possible addition trees](field/) compares outputs from NumPy, PyTorch and two Python reducers on 384 NOAA monthly CO₂ means. It tests every chronological prefix against independent exhaustive vectorized arithmetic. The exhaustive baseline wins on these short rows. The archived sums replay in the native differential suite without installing either library.
 
 When comparing independent groups, call `native.compare_panels([(inputs, targets), ...], engine)` to run up to eight panels in one launch. The results remain in request order. Each panel keeps its own state and combination limits, and the process releases each interval table before starting the next. A failure rejects the entire request. The adapter imposes a 30-second limit on the whole call.
+
+### Many observations with at most twelve operands
+
+Pass `--ranks` in place of `--batch` to the Python adapter or the compiled
+program. The input format is identical. Dense mode returns total and
+compatible tree counts, every prefix count and a witness. Interval-only
+statistics about merged signatures are omitted. The general interval method
+still serves widths through 37.
+
+Each binary tree has the same rank on every row. Order trees by the number
+of leaves under the left child, then by left and right subtree ranks. An
+interval of length twelve has 58,786 trees, so a survivor list fits in
+16-bit indices. Each row overwrites a contiguous table of interval values.
+For each target, compact its rank list in place, retaining only exact bit
+matches. Decode one surviving rank by reversing the Cartesian product.
+The method uses one row of scratch space regardless of the length of the
+panel. This trades away interval compression to avoid hashing or comparing
+long signatures. [See the head-to-head measurement](field/).
