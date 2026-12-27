@@ -21,3 +21,9 @@ Use 1–16 records of equal width 2–8. JSON numbers are converted to finite bi
 [FPRev](https://arxiv.org/abs/2411.00442) actively queries an implementation to recover accumulation order. This experiment starts with passive observations and can explain when they contradict one another. The suggested follow-up is optional.
 
 Run `python3 -m unittest` here for a three-way contradiction whose pairs all fit.
+
+## Which observations could be wrong?
+
+Use `python3 roundpanel.py panel.json --repair` to list every smallest set of row indices whose removal restores consistency. The usual conflict core answers a different question. It proves that at least one row in the core must go. Removing one member may leave a second contradiction elsewhere.
+
+Each tree determines its full set of mismatches. Any deletion that makes this tree fit must contain that set. Hence the distinct smallest mismatch sets are exactly the minimum repairs. Each comes with all trees that would fit. Repeated observations count separately. The solver never changes the file or decides which instrument actually failed. The output for an already consistent panel is unchanged.
