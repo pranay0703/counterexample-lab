@@ -2,6 +2,7 @@ import json
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from statistics import median
 
 from lighthouse.derive import DIGESTS, aggregate, durations
 from observed import analyze, replay
@@ -59,3 +60,21 @@ class RecordedInputs(unittest.TestCase):
         data = aggregate([150] * 16 + [151])
         self.assertEqual([row[0] for row in data["rows"]], [16, 17])
         self.assertEqual(data["observed_slow"], 1)
+
+    def test_published_samples_and_bounds(self):
+        directory = Path(__file__).parent / "lighthouse"
+        record = json.loads((directory / "macos-arm64.json").read_text())
+        for name in DIGESTS:
+            spec = json.loads((directory / f"{name}.json").read_text())
+            self.assertEqual(record["observed"][name], spec.pop("observed_slow"))
+            result = analyze(spec)
+            self.assertEqual(
+                record["bounds"][name], [result["min_slow"], result["max_slow"]]
+            )
+        samples = record["ns_per_four_captures"]
+        for name in ["direct", "scipy_highs"]:
+            self.assertEqual(len(samples[name]), 20)
+            self.assertGreater(min(samples[name]), 0)
+            self.assertEqual(record["median_ns"][name], median(samples[name]))
+        ratio = median(samples["scipy_highs"]) / median(samples["direct"])
+        self.assertEqual(record["highs_over_direct"], round(ratio, 2))

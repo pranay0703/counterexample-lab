@@ -27,3 +27,22 @@ Across all four captures, **162 to 416 requests** could exceed the threshold whi
 The recordings are real browser workloads from a test corpus. The histogram configuration is simulated. Group consecutive completions into blocks of 16, retain the last partial block, and emit cumulative counters at 50, 100, 250, 500 and 1,000 ms. Assume integer durations from 0 through 3,000 ms, a cap checked against every included duration. The threshold and cap are experiment parameters. The measured duration can include browser and network effects. These samples do not estimate present-day site performance or production service quality.
 
 Data attribution — aggregate measurements derived from [GoogleChrome/lighthouse](https://github.com/GoogleChrome/lighthouse/blob/f4d6ae061d5d8110794ab450d1e9957be8b9edea/LICENSE), [Apache License 2.0](../../tzprobe/fixtures/LICENSE_APACHE). The original network logs remain upstream. The optional derivation compares freshly computed data against the local JSON and writes nothing unless passed `--write`.
+
+## How much does specialization buy here?
+
+The [comparison](compare.py) times one batch of **all four captures**. Both implementations start from the same in-memory counters, with the recorded slow counts removed. Both parse the snapshots, find both extrema, construct duration histograms for each window and replay both witnesses against the counters. Every trial checks both counts against the warmup result. The comparison also checks that each held-out count lies within its corresponding bounds.
+
+| Inversion method | Median per batch | Range over 20 trials |
+|---|---:|---:|
+| [Direct integer inequalities](../observed.py) | 0.601 ms | 0.452–0.765 ms |
+| [SciPy MILP](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.milp.html) with [HiGHS](https://highs.dev/) | 4.195 ms | 3.373–5.182 ms |
+
+The integer program splits the one bucket crossing the threshold, assigning a nonnegative integer count to each resulting cell. Counts must reproduce each bucket exactly. The total duration must lie between the sums at cell minima and at cell maxima. The objective counts requests in cells strictly above the threshold. A sparse block matrix combines all windows in a capture for two solver calls, one per direction. The adapter requests a zero relative MIP gap, requires successful termination and checks integrality before constructing its own witnesses from the upper endpoints.
+
+[Raw samples and environment](macos-arm64.json) come from one ARM64 Mac with CPython 3.14.5, NumPy 2.5.2, SciPy 1.18.1 and HiGHS 1.12.0. The script uses one thread, one discarded warmup per method and 20 paired trials with alternating order. File loading and imports are excluded. The **6.98× ratio of medians** includes model setup and Python interface costs. It applies only to these small observed-counter inversions. The data say little about larger models, solver internals or the separate scrape scheduling problem.
+
+The optional benchmark requires the NumPy and SciPy versions above, including SciPy's bundled HiGHS version API. From `scrapetwins/` run the comparison offline.
+
+```sh
+nice -n 10 python3 lighthouse/compare.py --pairs 20
+```
