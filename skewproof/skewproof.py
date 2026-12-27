@@ -114,17 +114,40 @@ def solve(p):
 def optimize(p, jobs, skews, bad, controls):
     best = None
     scores = []
+    guarantees = {}
     for delays in product(range(p["max_delay"] + 1), repeat=2):
-        worst = max(
-            (simulate(p, jobs, s, delays) for s in skews), key=lambda r: r["score"]
-        )
+        runs = [simulate(p, jobs, s, delays) for s in skews]
+        worst = max(runs, key=lambda r: r["score"])
+        if worst["score"][0] == 0:
+            # A faster completion may have required more attempts. Give
+            # each bound its own adversary to avoid hiding the load peak.
+            load = max(runs, key=lambda r: r["score"][2])
+            key = (worst["score"][1], load["score"][2])
+            guarantees.setdefault(
+                key,
+                {
+                    "delays": delays,
+                    "finish_by": key[0],
+                    "attempts_at_most": key[1],
+                    "latest_starts": worst["starts"],
+                    "busiest_starts": load["starts"],
+                },
+            )
         scores.append(
             {"delays": delays, "worst_score": worst["score"], "starts": worst["starts"]}
         )
         if best is None or worst["score"] < best["score"]:
             best = worst
+    # In increasing latency order, retain only strict load improvements.
+    frontier = []
+    fewest = None
+    for key in sorted(guarantees):
+        if fewest is None or key[1] < fewest:
+            frontier.append(guarantees[key])
+            fewest = key[1]
     return {
         "jobs": jobs,
+        "guarantees": frontier,
         "failure": bad,
         "isolated": controls,
         "best_worst_case": best,

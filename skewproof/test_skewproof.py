@@ -57,3 +57,56 @@ class RetryTests(unittest.TestCase):
     def test_positive_intervals(self):
         with self.assertRaises(ValueError):
             solve(DEMO | {"retry": [0]})
+
+    def test_latency_load_tradeoff(self):
+        report = solve(DEMO)
+        self.assertEqual(
+            [
+                (g["finish_by"], g["attempts_at_most"], g["delays"])
+                for g in report["guarantees"]
+            ],
+            [(9, 8, (2, 1)), (10, 6, (2, 3))],
+        )
+        self.assertEqual(solve(DEMO | {"max_delay": 0})["guarantees"], [])
+
+    def test_distinct_adversaries(self):
+        policy = DEMO | {"window": 3, "retry": [1] * 6}
+        report = solve(policy)
+        guarantee = next(g for g in report["guarantees"] if g["delays"] == (1, 2))
+        runs = [
+            simulate(policy, report["jobs"], guarantee[k], (1, 2))
+            for k in ("latest_starts", "busiest_starts")
+        ]
+        self.assertEqual(runs[0]["score"], (0, 11, 8))
+        self.assertLess(runs[1]["score"][1], 11)
+        self.assertEqual(runs[1]["score"][2], 9)
+        self.assertEqual(guarantee["attempts_at_most"], 9)
+
+    def test_exhaustive_pareto_filter(self):
+        for skew in (1, 2, 3):
+            policy = DEMO | {"skew": skew}
+            report = solve(policy)
+            costs = {}
+            for delays in product(range(5), repeat=2):
+                values = [
+                    simulate(policy, report["jobs"], start, delays)["score"]
+                    for start in product(range(skew + 1), repeat=2)
+                ]
+                if not any(v[0] for v in values):
+                    costs[delays] = max(v[1] for v in values), max(v[2] for v in values)
+            # Pairwise dominance is separate from the solver's sorted scan.
+            frontier = {
+                (t, a)
+                for t, a in costs.values()
+                if not any(
+                    (u < t and b <= a) or (u <= t and b < a) for u, b in costs.values()
+                )
+            }
+            expected = sorted(
+                (t, a, min(d for d in costs if costs[d] == (t, a))) for t, a in frontier
+            )
+            actual = [
+                (g["finish_by"], g["attempts_at_most"], g["delays"])
+                for g in report["guarantees"]
+            ]
+            self.assertEqual(actual, expected)

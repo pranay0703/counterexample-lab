@@ -20,3 +20,14 @@ Each client drains a FIFO stream, sending the next job one tick after success. A
 The model allows 1–8 jobs per client, 0–5 ticks of skew, 0–8 ticks of added delay, 1–12 intervals of 1–500 ticks, a 1–500 deadline, 1–100 window length and 1–10 slots. No network calls, background traffic, clocks or jitter. See [AWS on retry synchronization](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) for operational context. This experiment computes deterministic offsets for a bounded workload and tie rule. It makes no production latency guarantee.
 
 Run `python3 -m unittest` for a tick-by-tick cross-check of the event-driven search.
+
+## What does one extra tick buy?
+
+The `guarantees` table considers only delay pairs that complete all jobs for every allowed start. It separately maximizes completion time and total attempts across those starts. A fast run can generate more load than the slowest one, so each ceiling has its own replayable witness (`latest_starts` and `busiest_starts`).
+
+| Added delays | Finish by | Attempts at most |
+|---|---:|---:|
+| 2, 1 | 9 | 8 |
+| 2, 3 | 10 | 6 |
+
+In the demo, allowing one extra tick reduces worst-case attempts by two. The solver keeps one lexicographically first delay pair per distinct guarantee, then drops every row for which another row improves either ceiling without worsening the other. An empty table means no candidate completes every skew. The original `best_worst_case` still ranks whole traces lexicographically. Its attempt count refers to that trace, and can fall below the all-starts ceiling.
