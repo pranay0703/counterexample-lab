@@ -167,6 +167,7 @@ class PlanFamilies(unittest.TestCase):
 
     def test_random_collision_patterns(self):
         from random import Random
+
         from save_recovery import portfolio
 
         rng = Random(432)

@@ -96,3 +96,51 @@ class PublicExamples(unittest.TestCase):
         )
         self.assertEqual(result["audit_probe"]["worst_repairs"], 2)
         self.assertEqual(result["audit_probe"]["worst_trees"], 7)
+
+    def test_source_bound_verification(self):
+        for name in ("query_rehearsal", "cutledger", "suffixstate"):
+            with self.subTest(name=name):
+                script = f"{name}/{name}.py"
+                path = self.report(name)
+                checked = self.invoke(script, "demo", "--verify", path)
+                self.assertEqual(checked["status"], "verified")
+                output = json.loads(path.read_text())
+                claim = {
+                    "query_rehearsal": "kept_rows",
+                    "cutledger": "frontier",
+                    "suffixstate": "tag_bits",
+                }[name]
+                output[claim] = False
+                path.write_text(json.dumps(output))
+                failure = subprocess.run(
+                    [sys.executable, ROOT / script, "demo", "--verify", path],
+                    cwd=self.cwd,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                self.assertNotEqual(failure.returncode, 0)
+                self.assertEqual(failure.stdout, "")
+                self.assertNotIn("Traceback", failure.stderr)
+
+    def test_every_recovery_alternative_has_a_decoder(self):
+        script = "save_recovery/save_recovery.py"
+        plans = self.invoke(script, "demo", "--all-plans")
+        self.assertEqual(plans["minimum_cost"], self.invoke(script, "demo")["cost"])
+        for plan in plans["alternatives"]:
+            result = self.invoke(script, "demo", "--check", *map(str, plan["selected"]))
+            self.assertTrue(result["decoder"])
+
+    def test_every_rollout_exclusion_has_a_replayable_trace(self):
+        script = "rollword/rollword.py"
+        spec = ROOT / "rollword/demo.json"
+        output = self.invoke(script, "handoffs", spec)
+        self.assertEqual(output["status"], "complete")
+        self.assertEqual(output["single_bans"], [])
+        self.assertEqual(len(output["evidence"]), 2)
+        for witness in output["evidence"]:
+            path = self.cwd / "rollout claim.json"
+            path.write_text(json.dumps(witness))
+            self.assertEqual(
+                self.invoke(script, "replay", spec, path)["status"], "reproduced"
+            )

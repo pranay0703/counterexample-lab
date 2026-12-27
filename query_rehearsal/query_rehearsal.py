@@ -98,6 +98,18 @@ def verify(spec, report):
     """Reconstruct each candidate from trusted rows, ignoring the report's SQL."""
     if report["sqlite_version"] != VERSION:
         raise ValueError("SQLite version mismatch")
+    if not isinstance(report, dict) or report.keys() != {
+        "sqlite_version",
+        "original_rows",
+        "kept_rows",
+        "retained",
+        "audit",
+        "delta",
+        "original",
+        "reduced",
+        "fixture",
+    }:
+        raise ValueError("unexpected reduction report fields")
     original = compare(spec)
     threshold = spec["min_step_delta"]
     if rejection(original, original, threshold):

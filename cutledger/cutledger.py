@@ -313,6 +313,8 @@ def main():
                 raise ValueError("input exceeds 1 MB")
             spec = json.loads(path.read_text(encoding="utf-8"))
         if args.verify:
+            if args.verify.stat().st_size > 32_000_000:
+                raise ValueError("report exceeds 32 MB")
             result = verify(spec, json.loads(args.verify.read_text(encoding="utf-8")))
         else:
             result = analyze(spec)

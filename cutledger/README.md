@@ -109,3 +109,6 @@ smallest group of tables whose mismatches cover all cuts. The output names
 every compatible cut after omitting each member of that conflict, restricted
 to the remaining members. These are concrete witnesses of why each member
 matters. The replay and verifier share SQLite and the same typed bag model.
+
+The verification command accepts report files up to 32 MB. A large patch
+with many repeated statements can exceed this limit even if its source fits.

@@ -3,8 +3,9 @@ import unittest
 from copy import deepcopy
 from unittest.mock import patch
 
-from query_rehearsal import compare, reduce_fixture, verify
 from test_measure import demo
+
+from query_rehearsal import compare, reduce_fixture, verify
 
 
 class ProvenanceTests(unittest.TestCase):
@@ -62,3 +63,7 @@ class ProvenanceTests(unittest.TestCase):
             altered[field] = value
             with self.subTest(field=field), self.assertRaises(ValueError):
                 verify(self.source, altered)
+
+    def test_unknown_claims_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unexpected"):
+            verify(self.source, self.report | {"works_on_every_build": True})
