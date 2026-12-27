@@ -14,6 +14,18 @@ A backup contains three tables. Each table matches the transaction log at two po
 
 **The database never existed.** No column has three checks. [Run the reconstruction](cutledger/) to find the least expensive table to recopy and test the repair in a second SQLite database.
 
+## What survives contact with real data?
+
+Three experiments use public observations. Each comparison checks the result before reporting a time.
+
+| Question | What the experiment found |
+|---|---|
+| [Which measurements reveal how a sum was computed?](roundpanel/field/) | For 32 years of NOAA measurements, **four years** suffice to rule out all 58,786 fixed ordered trees for the recorded PyTorch sums. NumPy needs 15 years to preserve its exact set of twelve possible trees. |
+| [Can a monitoring dashboard tell how many requests were slow?](scrapetwins/lighthouse/) | Four Lighthouse recordings contain 945 requests. The simulated counters allow **162 to 416** requests over 150 ms. The actual count, hidden during optimization, was 298. Both the direct solver and HiGHS found the same bounds. |
+| [Which records can arrive too late?](watermarks/catalog/) | Three methods agreed over **277,200** modeled orders of USGS updates. A larger case has 17,153,136 orders and just 343 Go states. A specialized formula beats the general solver on that case. |
+
+[Reproduce the comparisons](benchmarks/#public-workloads) or inspect the raw trials in each report. The catalog supplies timestamps and Lighthouse supplies request durations. Delivery and monitoring policies are modeled. The arithmetic experiment checks compatibility with a fixed tree. Multiple implementations can produce the same observations.
+
 ## Three ways to scale an exact search
 
 | Implementation | What gets merged | Result on a controlled input |
@@ -86,9 +98,11 @@ Each directory has its own CLI, example inputs, tests and discussion of related 
 python3 lab.py test                       # all project suites
 python3 lab.py test timing                # or one track
 python3 -m unittest discover -s checks    # external CLI and replay tests
+python3 -m unittest discover -s watermarks/catalog  # public catalog and timing records
 python3 benchmarks/toolchain.py           # optional Go and C++17 verification
+python3 benchmarks/public_workloads.py    # optional comparisons, dependencies in benchmarks/
 ```
 
-The experiments use established methods including dynamic programming, minimum cuts, partition refinement and differential testing. Each minimum or impossibility claim depends on its stated input model. The scenarios are controlled examples, with [archived time-zone data](tzprobe/fixtures/NOTICE) in the calendar experiment. Several run real Git, SQLite and zlib operations. The SQLite experiment measures VM steps under the recorded build. Wall-clock performance can vary.
+The experiments use established methods including dynamic programming, minimum cuts, partition refinement and differential testing. Each minimum or impossibility claim depends on its stated input model. The default demos are controlled examples, with [archived time-zone data](tzprobe/fixtures/NOTICE) in the calendar experiment. Several run real Git, SQLite and zlib operations. The SQLite experiment measures VM steps under the recorded build. Wall-clock performance can vary.
 
 Code and examples were developed with AI assistance and reviewed by separate agents. A useful counterexample includes the input, command, observed output and the assumption it contradicts.
