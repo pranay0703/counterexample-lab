@@ -77,3 +77,64 @@ The [native formula](formula.cpp) implements the shortcut using integer factoria
 | 5 | 2.34 ms | 2.88 ms | 227.19 ms |
 
 At five rows the formula has the lowest measured median. Its cost is close to process startup. For this query alone the formula is the simpler choice. A second mark or a dependency between streams breaks its assumptions. Compare within a table because the launch costs varied between experiments.
+
+## Count the schedules that miss a marker
+
+For three independent producers with one mark after the first data item,
+consider an eligible late record. The earlier formula adds cases where
+both other producers have already sent their marks. Instead subtract the
+ways either has sent zero or one items, then add back the overlap. When
+counting a single absent marker, project onto two chains and interleave
+the third arbitrarily. This takes two single-chain terms and four joint
+terms per position regardless of length. Both methods skip positions with
+no eligible records and share each position count across producers.
+
+The header-only [C++17 implementation](one_mark.hpp) accepts
+`single_mark::Streams` with equal data counts from 1 to 13, three marks
+and three rows of window ends. Call `single_mark::losses(streams)`. End
+at or before the minimum mark means late if all marks have arrived.
+Schedule counts fit unsigned 64-bit integers through 13 records plus a
+mark per chain. Use the [Go engine](../engine/) for extra ordering
+constraints, different chain lengths, multiple marks or idle periods.
+The specialization is separate from the general Go search.
+
+```sh
+python3 race.py --check
+python3 race.py --hourly --check
+nice -n 10 python3 race.py
+nice -n 10 python3 race.py --hourly
+```
+
+The [harness](race.cpp) gives both algorithms the same binomial triangle,
+branch skipping, inputs, return layout, compiler and process protocol. The
+positive baseline exchanges factorial division for binomial products and
+supports the same larger input range. Neither caches per-workload results.
+The two check commands replay the archive and exercise every possible late
+position on all thirteen chain lengths.
+
+| Data rows per network | Resident complement, ns | Resident positive, ns | Cold complement, ms | Cold positive, ms |
+|---|---:|---:|---:|---:|
+| Original eight triples combined | 35.07 | 48.88 | 1.743 | 1.723 |
+| AK, CI, HV · 1 | 3.86 | 3.88 | 1.419 | 1.416 |
+| AK, CI, HV · 2 | 4.37 | 5.73 | 1.371 | 1.410 |
+| AK, CI, HV · 3 | 6.19 | 13.41 | 1.369 | 1.383 |
+| AK, CI, HV · 4 | 6.73 | 16.42 | 1.384 | 1.373 |
+| AK, CI, HV · 5 | 6.87 | 22.88 | 1.366 | 1.418 |
+| AK, CI, US · 12 | 6.16 | 5.66 | 1.339 | 1.370 |
+| AK, CI, US · 12 at hourly resolution | 7.42 | 46.56 | 1.576 | 1.564 |
+
+[Four-hour results](race-arm64.json) include every previous length and
+the only three networks with twelve records each. Their four-hour case
+has **zero** records eligible for loss, so neither method computes any
+race counts. A [separate hour-window sensitivity test](hourly-arm64.json)
+retains the same events, rounds each first-event mark to the hour and
+exposes one eligible record among 84,478,098,072,862,400 schedules.
+
+These are medians over 16 alternating pairs after one warmup pair.
+Resident time averages a loop over the same prepared batch, with
+100,000 calls per sample through a volatile function pointer. Cold time
+includes one fresh process, input, formatting and output capture per
+batch. Both exclude compilation and projecting the USGS records.
+Startup dominates cold times. The small differences there do not support
+a dependable speed ranking. A resident win over the positive formula
+does not imply any improvement to the general-purpose Go executable.

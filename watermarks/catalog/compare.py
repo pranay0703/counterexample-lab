@@ -15,9 +15,16 @@ from pathlib import Path
 from cases import HERE, cases
 
 
-def encoded(spec, records=3):
-    if set(spec) != {"ends", "producers"} or not 1 <= records <= 5:
+def encoded(spec, records=3, *, limit=5):
+    if set(spec) != {"ends", "producers"} or not 1 <= records <= limit:
         raise ValueError("comparison requires three independent bounded chains")
+    ends = spec["ends"]
+    if (
+        not ends
+        or list(ends) != sorted(set(ends))
+        or any(type(x) is not int or not 0 < x < 2**31 for x in ends)
+    ):
+        raise ValueError("require increasing positive signed 32-bit window ends")
     rows = []
     ids = []
     for actions in spec["producers"].values():
@@ -26,6 +33,13 @@ def encoded(spec, records=3):
             "mark",
         ] + ["data"] * (len(actions) - 2):
             raise ValueError("expected a single mark after the first data record")
+        if any(
+            type(a[2]) is not int
+            or not 0 <= a[2] <= ends[-1]
+            or (a[1] == "data" and a[2] == ends[-1])
+            for a in actions
+        ):
+            raise ValueError("out-of-range event time")
         if actions[1][2] not in [0, *spec["ends"]]:
             raise ValueError("mark must align with a window boundary")
         row = []
