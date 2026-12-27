@@ -13,6 +13,7 @@ type progress struct {
 }
 
 type exposure struct {
+	Method      string              `json:"method,omitempty"`
 	Schedules   *big.Int            `json:"schedules"`
 	Dropped     map[string]*big.Int `json:"dropped_orders"`
 	States      int                 `json:"states"`

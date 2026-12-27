@@ -52,3 +52,38 @@ The differential check uses two fixtures and 128 seeded small cases. It compares
 This second query counts, for each data ID, all legal deliveries in which it is dropped. It observes base dependencies and leaves **every optional fence unselected**. In the stress case, each correction is dropped in exactly 93,117,809,865,970,311,557,007,600 orders. These marginals overlap. They cannot be added to obtain a count of lossy schedules. No probability distribution on orders is assumed.
 
 The query discards output sums, earlier losses and fence masks from the state. First memoize how many suffixes complete each reachable pair of producer cursors and closed-window count. Then sweep forward by depth, counting prefixes. For an edge dropping a particular record, multiply its incoming prefix count by the destination's suffix count. Every complete delivery containing that loss crosses exactly one such edge. The two passes share 28,561 states on this fixture. The reported transition count counts each reachable transition once. At 250,000 states the query refuses further growth.
+
+## Counting around one delivery
+
+```sh
+./window-count --marginals stress.json
+./window-count --marginals stress.json ../delayed.json
+python3 ../catalog/order_statistics.py --engine ./window-count
+```
+
+For independent, continuously active producers, each window has a first
+closing position on each chain. A tagged record arrives too late exactly
+when **all** chains have reached their positions before delivery. Check the
+record's own chain first. If it has not closed the window, or another chain
+never closes it, the answer is zero. Different chain lengths and multiple
+marks per chain are allowed.
+
+Split the tagged chain about the record. Suppose a partial interleaving has
+`j` events before it and `r` after it. Add any other chain of length `n`.
+For each permitted prefix length `k` from that chain's closing position
+through `n`, there are `choose(j+k,k) × choose(r+n-k,n-k)` ways to insert
+its prefix and suffix. Accumulate their weighted counts at prefix length
+`j+k`. Removing the newly inserted chain uniquely recovers the previous
+interleaving and split. This counts each order once. The final sum uses
+arbitrary precision, as does the multinomial count of all deliveries.
+
+The split method reports `"method": "split"`. Here `states` counts reachable
+prefix lengths per record and stage and `transitions` counts extensions of
+those lengths. These counters have different units from the cursor search.
+An idle notification or dependency automatically selects the original
+`--losses` search, which omits the method field.
+
+Both flags accept 1–256 files. One input produces a single object and
+multiple inputs produce an array in input order. A bad input fails the
+whole batch before any results are printed. See the [paired timings and
+independent integral check](../catalog/README.md#unequal-chains-and-multiple-marks).
