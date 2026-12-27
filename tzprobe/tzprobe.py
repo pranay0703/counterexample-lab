@@ -33,7 +33,7 @@ def observe(root, spec):
     return tuple(instants(wall + timedelta(weeks=i), zone) for i in range(length))
 
 
-def fingerprint(panel, base):
+def fingerprint(panel, base, *, tolerate_loss=False):
     roots, specs = panel["releases"], panel["probes"]
     if (
         not isinstance(roots, dict)
@@ -56,17 +56,25 @@ def fingerprint(panel, base):
     for mask in masks:
         target |= mask
 
-    def cover(indices):
-        mask = 0
+    def cover(indices, *, redundant):
+        once = twice = 0
         for i in indices:
-            mask |= masks[i]
-        return mask
+            twice |= once & masks[i]
+            once |= masks[i]
+        return twice if redundant else once
 
-    chosen = next(
-        idx
-        for k in range(len(specs) + 1)
-        for idx in combinations(range(len(specs)), k)
-        if cover(idx) == target
+    # A lost invitation removes all its weeks. A pair survives every
+    # possible loss exactly when two distinct invitations separate it.
+    uncovered = target & ~cover(range(len(specs)), redundant=True)
+    chosen = (
+        None
+        if tolerate_loss and uncovered
+        else next(
+            idx
+            for k in range(len(specs) + 1)
+            for idx in combinations(range(len(specs)), k)
+            if cover(idx, redundant=tolerate_loss) == target
+        )
     )
     classes = {}
     for v, sig in signatures.items():
@@ -75,28 +83,47 @@ def fingerprint(panel, base):
     return {
         "chosen": chosen,
         "indistinguishable": [vs for vs in classes.values() if len(vs) > 1],
-        "observations": {v: [sig[i] for i in chosen] for v, sig in signatures.items()},
+        "observations": None
+        if chosen is None
+        else {v: [sig[i] for i in chosen] for v, sig in signatures.items()},
+        "fragile_pairs": [
+            {
+                "releases": pair,
+                "only_probe": next(i for i, mask in enumerate(masks) if mask >> j & 1),
+            }
+            for j, pair in enumerate(pairs)
+            if uncovered >> j & 1
+        ],
         "pairs_separated": [
             [p for j, p in enumerate(pairs) if mask >> j & 1] for mask in masks
         ],
     }
 
 
-def run(path):
-    return fingerprint(json.loads(path.read_text()), path.parent)
+def run(path, *, tolerate_loss=False):
+    return fingerprint(
+        json.loads(path.read_text()), path.parent, tolerate_loss=tolerate_loss
+    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("panel", help="JSON file or demo")
-    arg = parser.parse_args().panel
+    parser.add_argument(
+        "--survive-one-loss",
+        action="store_true",
+        help="preserve all available distinctions after any one missing series",
+    )
+    args = parser.parse_args()
+    arg = args.panel
     try:
         print(
             json.dumps(
                 run(
                     Path(__file__).with_name("panel.json")
                     if arg == "demo"
-                    else Path(arg)
+                    else Path(arg),
+                    tolerate_loss=args.survive_one_loss,
                 ),
                 indent=2,
             )

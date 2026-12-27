@@ -36,3 +36,42 @@ class ProbeTests(unittest.TestCase):
         self.panel["probes"][0]["start"] += "Z"
         with self.assertRaises(ValueError):
             fingerprint(self.panel, HERE)
+
+    def test_lost_series_exposes_specific_pairs(self):
+        r = fingerprint(self.panel, HERE, tolerate_loss=True)
+        self.assertIsNone(r["chosen"])
+        self.assertIsNone(r["observations"])
+        self.assertEqual(
+            [(e["releases"], e["only_probe"]) for e in r["fragile_pairs"]],
+            [
+                (("2022a", "2023c"), 0),
+                (("2023c", "2024b"), 1),
+                (("2024b", "2025b"), 2),
+            ],
+        )
+
+    def test_redundant_observations_survive_each_loss(self):
+        # Start one week earlier and include all the previous occurrences.
+        # The second series is a separate observation channel for the same rule.
+        from datetime import datetime, timedelta
+        from itertools import combinations
+
+        probes = self.panel["probes"]
+        for probe in probes[:3]:
+            start = datetime.fromisoformat(probe["start"]) - timedelta(weeks=1)
+            probes.append(
+                probe | {"start": start.isoformat(), "weeks": probe["weeks"] + 1}
+            )
+        result = fingerprint(self.panel, HERE, tolerate_loss=True)
+        self.assertEqual(result["chosen"], (0, 1, 2, 4, 5, 6))
+        self.assertEqual(result["fragile_pairs"], [])
+        for a, b in combinations(result["observations"].values(), 2):
+            for lost in range(6):
+                self.assertNotEqual(a[:lost] + a[lost + 1 :], b[:lost] + b[lost + 1 :])
+
+    def test_unseparable_pairs_do_not_demand_redundancy(self):
+        self.panel["probes"] = self.panel["probes"][3:]
+        r = fingerprint(self.panel, HERE, tolerate_loss=True)
+        self.assertEqual(r["chosen"], ())
+        self.assertEqual(r["fragile_pairs"], [])
+        self.assertEqual(r["indistinguishable"], [list(self.panel["releases"])])

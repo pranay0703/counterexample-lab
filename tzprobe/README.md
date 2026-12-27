@@ -24,3 +24,9 @@ For each wall time try both folds, convert to UTC and back, discard mismatches a
 ## Fixture provenance
 
 The 16 unmodified TZif files come from [tzdata](https://pypi.org/project/tzdata/) wheels 2022.1, 2023.3, 2024.2 and 2025.2. See [notice](fixtures/NOTICE) and [license](fixtures/LICENSE_APACHE). To regenerate, download these wheels into a directory and run `python3 extract.py /path/to/wheels`. The extractor checks each wheel digest before reading the four listed zones. Run `python3 -m unittest` for deletion tests, gaps and overlaps.
+
+## What if one invitation never returns?
+
+Use `python3 tzprobe.py demo --survive-one-loss` to require the same discrimination after **any single missing series**. Each pair distinguishable with the full panel must differ on two distinct selected invitations. A second week within the same invitation does not count. The solver tracks the masks of release pairs seen at least once and at least twice while searching in increasing cardinality.
+
+The demo returns `chosen: null`. Losing the Mexico City invitation alone makes 2022a and 2023c indistinguishable. The `fragile_pairs` list gives all three such pairs and the sole probe separating each. The tests add three overlapping invitations starting a week earlier, find a six-invitation solution and replay every possible deletion. The model assumes the missing invitation is known. It does not handle a silently incorrect answer or several series lost together. Pairs with identical signatures on the original panel remain grouped regardless of redundancy.
