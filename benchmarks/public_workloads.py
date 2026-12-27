@@ -45,6 +45,7 @@ def verify():
         # Hardware and library versions can change the observations. Compare
         # algorithms locally, then separately attribute the archived sums.
         annual = exercise("roundpanel/field/experiment.py", "--engine", engine)
+        exercise("roundpanel/field/rank_trial.py", "--engine", engine)
         paired = exercise("roundpanel/field/scale.py", "--engine", engine)
         print(
             f"NOAA: {len(annual['all_years'])} local reducers checked against "
