@@ -90,3 +90,31 @@ class JourneyTests(unittest.TestCase):
         policy[0]["when"]["time"] = False
         with self.assertRaisesRegex(ValueError, "missing or ambiguous"):
             replay(table, policy)
+
+    def test_random_direct_boards_match_full_policy(self):
+        from random import Random
+
+        rng = Random(16)
+        for _ in range(80):
+            trips = [(str(i), rng.randrange(4)) for i in range(rng.randint(1, 8))]
+            worlds = {
+                str(i): {
+                    "trips": [[k, "A", "B", t, rng.randint(5, 12)] for k, t in trips]
+                }
+                for i in range(rng.randint(1, 7))
+            }
+            table = Timetable(
+                {"from": "A", "to": "B", "start": rng.randrange(4), "worlds": worlds}
+            )
+            self.assertEqual(plan(table), plan(table, specialize=False))
+
+    def test_changing_board_or_news_requires_general_policy(self):
+        worlds = {
+            str(i): {"trips": [["A", "x", "y", 1, 9], ["B", "x", "y", 1, 11]]}
+            for i in range(2)
+        }
+        worlds["1"]["trips"][1][-1] = 5
+        worlds["1"]["news"] = [[1, "faster B"]]
+        table = Timetable({"from": "x", "to": "y", "start": 0, "worlds": worlds})
+        self.assertEqual(plan(table)["worst_regret"], 0)
+        self.assertEqual(plan(table), plan(table, specialize=False))

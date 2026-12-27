@@ -38,3 +38,15 @@ Run `python3 connections.py demo --delay-limit`. A one-tick delay still puts the
 This experiment delays receipt of every bulletin by the same known, nonnegative integer. Original issue times remain visible. A rider receiving earlier reports can always emulate a slower feed by temporarily ignoring them, so optimized regret cannot improve as delivery gets slower. Since reports persist, the useful observation changes only when delivery slips past a departure. Binary search the distinct delays `departure − issue + 1` at those boundaries, recomputing the best adaptive policy each time.
 
 If a plan initially exists, `first_loss` reports the earliest degradation and the smallest scenario subset forcing the new result. Its status can be `no_common_policy` if no rider can still guarantee arrival. A null `first_loss` means even withholding every report leaves the optimum intact. If the original trip cannot be guaranteed, the command returns only its baseline status. The tests compare this search with scanning every tick for 49 pairs of announcement times.
+
+## When the board reveals nothing
+
+If every service goes directly to the destination, every departure board
+after the start is identical in all worlds, and there are no reports, each
+policy selects a single service. Price the largest regret per service.
+Then give each world a bit for every service costing at least that optimum.
+A subset of worlds preserves the lower bound exactly when their combined
+mask covers every service. The planner still emits and replays a full policy.
+Transfers, different public boards or bulletins retain the general search.
+The [recorded flight comparison](../benchmarks/timing/) checks both methods
+on identical input, including the chosen smallest subset and all journeys.

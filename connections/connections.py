@@ -60,7 +60,80 @@ def replay(table, policy):
     return results
 
 
-def plan(table):
+def direct_plan(table, names, best):
+    """Price an unchanging departure board and certify a smallest scenario set."""
+    if table.origin == table.destination:
+        return None
+    rows = []
+    keys = None
+    for w in table.worlds.values():
+        if w.news or any(
+            t.origin != table.origin or t.destination != table.destination
+            for t in w.trips
+        ):
+            return None
+        available = [(t.depart, t.service) for t in w.trips if t.depart >= table.start]
+        if keys is not None and keys != available:
+            return None
+        keys = available
+        rows.append(
+            [
+                t.arrive - best[w.name]["arrival"]
+                for t in w.trips
+                if t.depart >= table.start
+            ]
+        )
+
+    # No action before boarding provides new information. Every policy
+    # therefore amounts to choosing one service. Preserve departure/ID ties.
+    optimum, column = min(
+        (max(col), i) for i, col in enumerate(zip(*rows, strict=True))
+    )
+    depart, service = keys[column]
+    # To retain the original minimax value, the chosen worlds must make
+    # every service incur regret >= optimum at least once.
+    blocks = [
+        sum(1 << j for j, cost in enumerate(row) if cost >= optimum) for row in rows
+    ]
+    target = (1 << len(keys)) - 1
+
+    def sufficient(indices):
+        covered = 0
+        for i in indices:
+            covered |= blocks[i]
+        return covered == target
+
+    core = next(
+        c
+        for k in range(1, len(names) + 1)
+        for c in combinations(range(len(names)), k)
+        if sufficient(c)
+    )
+
+    policy = []
+    for t in reversed(sorted({table.start, *(d for d, _ in keys if d <= depart)})):
+        view = table.observe(names[0], table.origin, t)
+        policy = [
+            {
+                "when": observation(table.origin, t, view),
+                "board": service if t == depart else None,
+                "next": policy,
+            }
+        ]
+    journeys = replay(table, policy)
+    if max(r["regret"] for r in journeys.values()) != optimum:
+        raise RuntimeError("direct policy failed replay")
+    return {
+        "status": "optimal",
+        "worst_regret": optimum,
+        "minimum_scenarios": [names[i] for i in core],
+        "policy": policy,
+        "replay": journeys,
+        "clairvoyant": best,
+    }
+
+
+def plan(table, *, specialize=True):
     names = tuple(table.worlds)
     origin = (table.origin, table.start)
     best = {name: table.clairvoyant(name) for name in names}
@@ -71,6 +144,10 @@ def plan(table):
             "clairvoyant": best,
             "unreachable": unreachable,
         }
+    if specialize:
+        direct = direct_plan(table, names, best)
+        if direct is not None:
+            return direct
     choices = {}
 
     @cache
