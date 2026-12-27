@@ -112,3 +112,15 @@ matters. The replay and verifier share SQLite and the same typed bag model.
 
 The verification command accepts report files up to 32 MB. A large patch
 with many repeated statements can exceed this limit even if its source fits.
+
+## Sparse writes and full replay
+
+During each transaction a [SQLite authorizer](https://www.sqlite.org/c3ref/set_authorizer.html)
+records every table targeted for writing. Cached statements are disabled so
+a repeated statement is prepared and authorized again. Only the affected
+table bags need refreshing. A declared write that changes zero rows is safe
+to refresh too. Each saved cut owns a shallow copy of the row-list mapping.
+The scanner replaces a whole list when a table changes. It still charges
+the byte budget for unchanged rows. Report verification always performs a
+full scan. The [public history benchmark](../benchmarks/storage/) also
+checks every match against a separate integer reconstruction.

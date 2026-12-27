@@ -103,9 +103,20 @@ def authorize(action, arg, function, database, trigger):
 def execute_transaction(db, statements):
     if not isinstance(statements, list) or not 1 <= len(statements) <= 64:
         raise ValueError("expected 1..64 SQL statements per commit")
+    touched = set()
+
+    def track(action, arg, function, database, trigger):
+        if action in (
+            sqlite3.SQLITE_INSERT,
+            sqlite3.SQLITE_UPDATE,
+            sqlite3.SQLITE_DELETE,
+        ):
+            touched.add(arg.lower())
+        return authorize(action, arg, function, database, trigger)
+
     with db:
         db.execute("BEGIN")
-        db.set_authorizer(authorize)
+        db.set_authorizer(track)
         try:
             for sql in statements:
                 if not isinstance(sql, str) or not re.match(
@@ -116,6 +127,7 @@ def execute_transaction(db, statements):
                     raise ValueError("RETURNING is unsupported")
         finally:
             db.set_authorizer(None)
+    return touched
 
 
 def smallest_core(matches, all_cuts):
@@ -152,7 +164,7 @@ def tradeoffs(matches, costs, cuts):
 
 def verify(spec, report):
     """Check an external report without sending its SQL to SQLite."""
-    trusted = analyze(spec)
+    trusted = analyze(spec, incremental=False)
     # Re-derive the minimum conflict independently as a set-cover problem.
     cuts = set(range(len(spec["transactions"]) + 1))
     names = sorted(trusted["matches"])
@@ -200,7 +212,7 @@ def verify(spec, report):
     }
 
 
-def analyze(spec):
+def analyze(spec, *, incremental=True):
     tables, transactions = spec["tables"], spec["transactions"]
     if not isinstance(tables, dict) or not 1 <= len(tables) <= 16:
         raise ValueError("expected 1..16 tables")
@@ -221,7 +233,9 @@ def analyze(spec):
         ticks += 1
         return ticks > 5000
 
-    with closing(sqlite3.connect(":memory:")) as db:
+    # The authorizer reports writes at prepare time. Force a fresh prepare
+    # even when adjacent commits contain identical SQL.
+    with closing(sqlite3.connect(":memory:", cached_statements=0)) as db:
         db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 262144)
         db.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, 65536)
         db.execute("PRAGMA max_page_count=2048")
@@ -229,20 +243,34 @@ def analyze(spec):
         db.set_progress_handler(over_budget, 1000)
         load(db, tables, "initial")
         observed = {name: bag(t["copied"]) for name, t in tables.items()}
+        snapshot = {}
+        changed = {name.lower() for name in tables}
+        sizes = {}
+        matching = {}
         for cut in range(len(transactions) + 1):
             if cut:
-                execute_transaction(db, transactions[cut - 1])
-            snapshot = {}
+                changed = execute_transaction(db, transactions[cut - 1])
+            # Shallow copies retain earlier versions at the winning cut.
+            # Replace whole row lists and never mutate a cached snapshot.
+            snapshot = snapshot.copy()
             replace = []
             for name in sorted(tables):
-                rows = []
-                for row in db.execute(f"SELECT * FROM {identifier(name)}"):
-                    remaining -= sum(len(cell_key(v)) for v in row)
-                    if remaining < 0:
-                        raise ValueError("exceeded 2 MB replay budget")
-                    rows.append(row)
-                snapshot[name] = rows
-                if bag(rows) == observed[name]:
+                if not incremental or name.lower() in changed:
+                    rows = []
+                    size = 0
+                    for row in db.execute(f"SELECT * FROM {identifier(name)}"):
+                        size += sum(len(cell_key(v)) for v in row)
+                        if size > remaining:
+                            raise ValueError("exceeded 2 MB replay budget")
+                        rows.append(row)
+                    snapshot[name] = rows
+                    sizes[name] = size
+                    matching[name] = bag(rows) == observed[name]
+                # Charge the same logical bytes under both strategies.
+                remaining -= sizes[name]
+                if remaining < 0:
+                    raise ValueError("exceeded 2 MB replay budget")
+                if matching[name]:
                     matches[name] |= 1 << cut
                 else:
                     replace.append(name)
