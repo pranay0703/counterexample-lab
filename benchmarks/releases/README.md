@@ -25,3 +25,15 @@ Input preparation and equality checks fall outside the timer. See the
 [withdrawal plan](../../mergegrid/#when-removing-an-entire-side-is-useless)
 and [packet replay](../../wirecaps/#can-a-shorter-dictionary-fit-more-messages)
 for the different measurement boundaries.
+
+## Other release comparisons
+
+* `python3 pins.py` checks [eleven simulated offline repair policies](../../intenttags/#can-an-offline-pin-be-repaired-without-sending-both-versions)
+  on the same release data with a NetworkX lower bound.
+* `python3 packets.py` and `python3 budgets.py` check
+  [raw DEFLATE choices](../../wirecaps/#can-a-shorter-dictionary-fit-more-messages)
+  and pricing using the public USGS projection. Python 3.14 also reports a
+  secondary Zstandard frame-size control.
+* `python3 preprocess.py` compares [fresh and cloned starts](../../buildbraid/#branching-from-independent-starts)
+  on real source changes with deliberately varied build rules. This takes
+  a full Git checkout and the documented POSIX build tools.

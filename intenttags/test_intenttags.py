@@ -136,6 +136,31 @@ class CompilerTests(unittest.TestCase):
             self.assertFalse(set(a) <= set(c) and set(b) <= set(d))
             self.assertFalse(set(c) <= set(a) and set(d) <= set(b))
 
+    def test_fast_path_and_fallback_against_full_partitions(self):
+        from intenttags import encoders, partition_count
+
+        rng = random.Random(735)
+        for _ in range(100):
+            spec = {
+                side: [
+                    {"visible": rng.choice("xy"), "id": str(i)}
+                    for i in range(rng.randint(1, 5))
+                ]
+                for side in ("left", "right")
+            }
+            spec["allowed"] = [
+                [rng.sample("abcd", rng.randint(1, 4)) for _ in spec["right"]]
+                for _ in spec["left"]
+            ]
+            for size in range(1, 6):
+                views = tuple(row["visible"] for row in spec["left"])
+                self.assertEqual(
+                    partition_count(views, size), len(list(encoders(views, size)))
+                )
+            fast = solve(spec)
+            self.assertTrue(verify(spec, fast))
+            self.assertEqual(fast["alphabet"], solve(spec, direct=False)["alphabet"])
+
 
 if __name__ == "__main__":
     unittest.main()

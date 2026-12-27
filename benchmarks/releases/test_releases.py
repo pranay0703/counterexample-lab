@@ -73,3 +73,45 @@ class PublicReleases(unittest.TestCase):
             for method, values in archive["ns"].items():
                 self.assertEqual(len(values), 24)
                 self.assertEqual(median(values), archive["median_ns"][method])
+
+    def test_pin_repair_policy(self):
+        from versions import policy
+
+        import intenttags
+
+        archive = json.loads((HERE / "pins-arm64.json").read_text())
+        data = registry()["accepted"]
+        for start, expected in enumerate(archive["alphabet"]):
+            spec = policy(start)
+            direct = intenttags.solve(spec)
+            self.assertEqual(direct["alphabet"], expected)
+            self.assertTrue(intenttags.verify(spec, direct))
+            self.assertEqual(expected, intenttags.solve(spec, direct=False)["alphabet"])
+            for i, x in enumerate(spec["left"]):
+                for j, y in enumerate(spec["right"]):
+                    left, right = x["id"], y["id"]
+                    for action in spec["allowed"][i][j]:
+                        if right in data[left]:
+                            self.assertEqual(action, "keep")
+                        else:
+                            side, version = action.split("=")
+                            if side == "fastapi":
+                                self.assertIn(right, data[version])
+                            else:
+                                self.assertEqual(side, "starlette")
+                                self.assertIn(version, data[left])
+
+    def test_archived_run_lengths_and_medians(self):
+        for name, expected in [("preprocess", 6), ("pins", 6), ("packets", 6)]:
+            record = json.loads((HERE / f"{name}-arm64.json").read_text())
+            for group in record.get("comparison", {"all": record}).values():
+                for method, values in group["ns"].items():
+                    self.assertEqual(len(values), expected)
+                    self.assertGreater(min(values), 0)
+                    self.assertEqual(median(values), group["median_ns"][method])
+        totals = json.loads((HERE / "budgets-arm64.json").read_text())["totals"]
+        for policy in totals.values():
+            self.assertLessEqual(
+                policy["payload"]["payload"], policy["fixed"]["payload"]
+            )
+            self.assertLessEqual(policy["payload"]["excess"], policy["fixed"]["excess"])

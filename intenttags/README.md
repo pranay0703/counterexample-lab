@@ -97,3 +97,38 @@ from sequential behavior. [Collaborative editing space bounds](https://www.scien
 study storage across executions. This compiler focuses on exact finite
 message minimization for set-valued resolutions, a problem in
 [communication complexity](https://cs.uwaterloo.ca/~eblais/cs860/w25/communication).
+
+## Can an offline pin be repaired without sending both versions?
+
+Two clients independently select a FastAPI and a Starlette release.
+[Eleven windows](../benchmarks/releases/versions.py) each use six
+consecutive FastAPI versions from the [PyPI data](../benchmarks/releases/).
+Start the other axis with the first accepted Starlette version for each row,
+remove duplicates and fill to six with the earliest other releases.
+
+The policy is modeled. Compatible pairs must produce `keep`. For a
+conflicting pair the resolver may replace one pin with a named version
+from this window as long as the resulting pair is compatible. The
+receiver applies that one instruction. Each client exposes its package
+name and a tag. Across all windows the minimum common alphabet was
+**2, 2, 3, 3, 4, 5, 6, 6, 5, 4, 3**.
+
+First try to collapse histories with intersecting choices at each fixed
+opposite history. Representatives that cannot collapse form a set of
+pairwise distinguishable histories. If every resulting rectangle has a
+common outcome, its decoder matches that lower bound and certifies the
+optimum immediately. Pairwise overlap alone can fail, as in the demo.
+In that case the ordinary exhaustive partition search still runs.
+
+[Six alternating trials](../benchmarks/releases/pins-arm64.json) on an
+ARM64 Mac took a median **0.370 ms per eleven policies** with direct
+certification versus 320.126 ms with the general solver alone, after a
+discarded warmup. Both produce complete decoders and independently
+verifiable certificates. Outside the timer the verifier checks both,
+and [NetworkX maximal clique enumeration](https://networkx.org/documentation/stable/reference/algorithms/generated/networkx.algorithms.clique.find_cliques.html)
+confirms the lower bound for each window. These policies have unusually
+strong pairwise exclusions. The measured gain applies to this shortcut,
+not arbitrary merge policies or the speed of a package manager.
+
+Run `python3 benchmarks/releases/pins.py` from the repository root with
+NetworkX installed.

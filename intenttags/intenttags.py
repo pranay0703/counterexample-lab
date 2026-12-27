@@ -3,7 +3,8 @@
 import argparse
 import json
 import sys
-from itertools import product
+from itertools import combinations, product
+from math import prod
 from pathlib import Path
 
 
@@ -93,8 +94,75 @@ def remove_supersets(rectangles):
             yield [list(rows), list(cols)]
 
 
-def solve(spec):
+def partition_count(views, size):
+    """Count unlabeled partitions independently within each visible state."""
+    ways = [1] + [0] * size
+    totals = [1]
+    for _ in views:
+        ways = [0] + [ways[k - 1] + k * ways[k] for k in range(1, size + 1)]
+        totals.append(sum(ways))
+    return prod(totals[views.count(v)] for v in set(views))
+
+
+def separated(left, right, matrix):
+    """Try a directly certified solution, falling back on non-transitive overlaps."""
+
+    def classes(views, across):
+        representatives = {}
+        tags = []
+        conflicts = []
+        for i, view in enumerate(views):
+            group = representatives.setdefault(view, [])
+            for tag, j in enumerate(group):
+                if all(x & y for x, y in zip(across[i], across[j], strict=True)):
+                    tags.append(tag)
+                    break
+            else:
+                tags.append(len(group))
+                group.append(i)
+        largest = max(representatives.values(), key=len)
+        for i, j in combinations(largest, 2):
+            k = next(
+                k
+                for k, cells in enumerate(zip(across[i], across[j], strict=True))
+                if not cells[0] & cells[1]
+            )
+            conflicts.append([[i, j], [k]])
+        return tags, len(largest), conflicts
+
+    lt, n, first = classes(left, matrix)
+    rt, m, second = classes(right, list(zip(*matrix, strict=True)))
+    table = []
+    for (a, rows), (b, cols) in product(blocks(left, lt), blocks(right, rt)):
+        options = set.intersection(*(matrix[i][j] for i, j in product(rows, cols)))
+        if not options:
+            return None
+        table.append({"left": list(a), "right": list(b), "outcome": min(options)})
+    size = max(n, m)
+    proof = None
+    if size > 1:
+        proof = {
+            "alphabet": size - 1,
+            "assignments": partition_count(left, size - 1)
+            * partition_count(right, size - 1),
+            "rectangles": first if n >= m else [[b, a] for a, b in second],
+        }
+    return size, lt, rt, table, proof
+
+
+def solve(spec, *, direct=True):
     left, right, matrix = parse(spec)
+    if direct and (candidate := separated(left, right, matrix)) is not None:
+        size, ltags, rtags, table, proof = candidate
+        return {
+            "alphabet": size,
+            "encoders": {
+                side: {h["id"]: t for h, t in zip(spec[side], tags, strict=True)}
+                for side, tags in (("left", ltags), ("right", rtags))
+            },
+            "merge": table,
+            "lower_bound": proof,
+        }
     proof = None
     for size in range(1, max(len(left), len(right)) + 1):
         rejected = set()
