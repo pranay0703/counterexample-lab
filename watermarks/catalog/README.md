@@ -138,3 +138,36 @@ batch. Both exclude compilation and projecting the USGS records.
 Startup dominates cold times. The small differences there do not support
 a dependable speed ranking. A resident win over the positive formula
 does not imply any improvement to the general-purpose Go executable.
+
+## Independent check for moving marks
+
+Build the [Go engine](../engine/) and compare its per-record counts with
+an [exact order-statistic integral](order_statistics.py). From this directory run
+
+```sh
+build=$(mktemp -d)
+(cd ../engine && GOMAXPROCS=1 go build -p=1 -o "$build/window" .)
+python3 order_statistics.py --engine "$build/window"
+```
+
+The checker uses all 24 assignments of two, three, four and five records
+to AK, CI, HV and PR, plus each of the four equal lengths. A separate
+case uses eight records each from AK, CI, US and TX. Each producer sends
+a running maximum event-time mark after every record. Repeat with marks
+rounded down to a window boundary and with three- and four-hour windows.
+That gives 116 independent-stream cases, 1,696 record counts and 290
+positive counts. In eight cases the total order count exceeds 64 bits.
+
+Give each chain independent uniform times on [0,1] and sort them within
+that chain. Every legal interleaving has equal probability. Conditional
+on a tagged delivery at time x, a different chain has reached its first
+sufficient mark exactly when its number of times below x reaches the
+mark's position. Multiply those binomial tail polynomials, after checking
+that the tagged chain already closed the window. The delivery at position
+i + 1 in a chain of n actions has kth moment C(i + k, k) / C(n + k, k).
+Integrate each monomial as an exact rational and multiply by the number
+of schedules. This avoids the engine's prefix/suffix dynamic program.
+The artificial times are a counting device, with no claim about real
+network delays. This argument requires continuously active independent
+chains and monotone marks. It is outside its domain for idle intervals
+or cross-producer dependencies.
