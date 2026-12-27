@@ -123,7 +123,8 @@ def replay(spec, witness):
     traces = {mode: run(spec, word, [mode] * len(word)) for mode in CLIENTS}
     traces["mixed"] = run(spec, word, route)
     if not (
-        traces == witness["traces"]
+        json.dumps(traces, sort_keys=True, allow_nan=False)
+        == json.dumps(witness["traces"], sort_keys=True, allow_nan=False)
         and all(passed(traces[c]) for c in CLIENTS)
         and len(traces["mixed"]) == len(word)
         and not passed(traces["mixed"])

@@ -25,6 +25,12 @@ class RollingTests(unittest.TestCase):
             result, {"status": "bounded_clean", "runs": 2, "completed_depth": 3}
         )
 
+    def test_replay_distinguishes_booleans_from_integers(self):
+        result = search(self.spec)
+        result["traces"]["old"][0]["observed"]["ok"] = True
+        with self.assertRaises(ValueError):
+            replay(self.spec, result)
+
     def test_shortest_depth_three(self):
         self.spec["observe"] = (
             "SELECT :step<3 OR max(legacy,shadow)=:step AS ok FROM wallet"
