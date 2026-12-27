@@ -30,3 +30,11 @@ The emitted policy provides an upper bound by replay. To expose the lower bound,
 `unreachable` means even a fully informed rider cannot finish in some worlds. `no_common_policy` means every world is individually reachable but no observation-based strategy can guarantee arrival. The solver is deterministic and exponential in the number of worlds. Limits are seven worlds, 20 trips and 12 reports per world, with labels up to 80 characters. Python 3.11+ is sufficient.
 
 [Robust timetable research](https://drops.dagstuhl.de/entities/document/10.4230/OASIcs.ATMOS.2019.4) and [online routing under delays](https://arxiv.org/abs/2201.05390) provide neighboring models. This experiment combines a finite set of correlated timetables, delayed announcements, information from departing vehicles, minimum worst-case arrival regret and a smallest scenario subset retaining that regret.
+
+## How late can the bulletin arrive?
+
+Run `python3 connections.py demo --delay-limit`. A one-tick delay still puts the tick-4 bulletin on screen by the tick-5 departure. At **two ticks** the best guaranteed regret rises from 2 to 8. The east-rail and west-road scenarios already force that higher value.
+
+This experiment delays receipt of every bulletin by the same known, nonnegative integer. Original issue times remain visible. A rider receiving earlier reports can always emulate a slower feed by temporarily ignoring them, so optimized regret cannot improve as delivery gets slower. Since reports persist, the useful observation changes only when delivery slips past a departure. Binary search the distinct delays `departure − issue + 1` at those boundaries, recomputing the best adaptive policy each time.
+
+If a plan initially exists, `first_loss` reports the earliest degradation and the smallest scenario subset forcing the new result. Its status can be `no_common_policy` if no rider can still guarantee arrival. A null `first_loss` means even withholding every report leaves the optimum intact. If the original trip cannot be guaranteed, the command returns only its baseline status. The tests compare this search with scanning every tick for 49 pairs of announcement times.

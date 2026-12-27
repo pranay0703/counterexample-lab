@@ -60,7 +60,10 @@ def world(name, data):
 
 
 class Timetable:
-    def __init__(self, data):
+    def __init__(self, data, *, report_delay=0):
+        if type(report_delay) is not int or report_delay < 0:
+            raise ValueError("report delay must be a nonnegative integer")
+        self.report_delay = report_delay
         if not isinstance(data, dict) or set(data) != {"from", "to", "start", "worlds"}:
             raise ValueError("supply from, to, start and worlds")
         self.start = tick(data["start"])
@@ -94,7 +97,9 @@ class Timetable:
         return {"arrival": best[self.destination], "rides": journey[self.destination]}
 
     def observe(self, name, stop, t):
-        reports = tuple(item for item in self.worlds[name].news if item[0] <= t)
+        reports = tuple(
+            item for item in self.worlds[name].news if item[0] + self.report_delay <= t
+        )
         board = self.board.get((name, stop, t), {})
         choices = tuple(sorted((s, r.destination) for s, r in board.items()))
         return reports, choices

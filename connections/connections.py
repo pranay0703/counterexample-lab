@@ -137,10 +137,55 @@ def plan(table):
     }
 
 
+def delay_limit(data):
+    """Find the first common bulletin lag that worsens optimal regret."""
+    initial = Timetable(data)
+    baseline = plan(initial)
+    if baseline["status"] != "optimal":
+        return {"status": baseline["status"]}
+    result = {"status": "optimal", "initial_regret": baseline["worst_regret"]}
+    # A board action is possible only on departure ticks. Reports seen
+    # between departures persist until the next useful decision. Advancing
+    # lag cannot help because observations retain original issue timestamps.
+    departures = {t for times in initial.times.values() for t in times}
+    sent = {t for world in initial.worlds.values() for t, _ in world.news}
+    changes = sorted({d - s + 1 for d in departures for s in sent if s <= d})
+    low, high = 0, len(changes)
+    first_loss = None
+    while low < high:
+        mid = (low + high) // 2
+        plan_at_lag = plan(Timetable(data, report_delay=changes[mid]))
+        if (
+            plan_at_lag["status"] == "optimal"
+            and plan_at_lag["worst_regret"] == result["initial_regret"]
+        ):
+            low = mid + 1
+        else:
+            high = mid
+            first_loss = plan_at_lag
+    if first_loss is None:
+        return {**result, "first_loss": None}
+    return {
+        **result,
+        "first_loss": {
+            "delay": changes[low],
+            "status": first_loss["status"],
+            "worst_regret": first_loss["worst_regret"],
+            "minimum_scenarios": first_loss["minimum_scenarios"],
+        },
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", help="JSON file or demo")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--delay-limit",
+        action="store_true",
+        help="find the first common announcement delay that hurts the plan",
+    )
+    mode.add_argument(
         "--replay", type=Path, help="execute the policy in a saved JSON result"
     )
     args = parser.parse_args()
@@ -150,11 +195,15 @@ def main():
             if args.source == "demo"
             else Path(args.source)
         )
-        table = Timetable(json.loads(path.read_text()))
-        if args.replay:
-            result = replay(table, json.loads(args.replay.read_text())["policy"])
+        data = json.loads(path.read_text())
+        if args.delay_limit:
+            result = delay_limit(data)
+        elif args.replay:
+            result = replay(
+                Timetable(data), json.loads(args.replay.read_text())["policy"]
+            )
         else:
-            result = plan(table)
+            result = plan(Timetable(data))
         print(json.dumps(result, indent=2))
     except (OSError, TypeError, ValueError, KeyError) as exc:
         parser.error(str(exc))
