@@ -141,3 +141,45 @@ class QueryPlanning(unittest.TestCase):
         )
         self.assertEqual(result["recommended_time"], 1)
         self.assertEqual([o["worst_reply"] for o in result["options"]], [1, 2, 1])
+
+
+class ExactSweep(unittest.TestCase):
+    def test_height_domain_agrees_with_time_integral(self):
+        from random import Random
+
+        from exposure import envelope, envelope_durations
+
+        rng = Random(790)
+        for _ in range(100):
+            # Include saturated ramps, repeated levels and negative coordinates.
+            slope = Q(rng.randint(1, 5))
+            points = [(Q(0), Q(-10))]
+            for i in range(1, 8):
+                points.append(
+                    (Q(i), points[-1][1] + rng.randint(-int(slope), int(slope)))
+                )
+            levels = [(Q(rng.randint(-40, 40), 2), 1) for _ in range(6)]
+            for sign in (-1, 1):
+                curve = envelope(points, slope, sign)
+                self.assertEqual(
+                    envelope_durations(curve, slope, levels),
+                    [duration(curve, z) for z, _ in levels],
+                )
+
+    def test_integer_dispatch_keeps_rational_types(self):
+        result = analyze(
+            {
+                "samples": [[0, -2], [5, 3]],
+                "slope": 3,
+                "levels": [[0, 1], [3, 4]],
+                "candidates": [1, 2, 3, 4],
+            }
+        )
+        for row in result["options"]:
+            for v in [
+                row["time"],
+                *row["feasible"],
+                row["worst_reply"],
+                row["guaranteed_gain"],
+            ]:
+                self.assertIsInstance(v, Q)

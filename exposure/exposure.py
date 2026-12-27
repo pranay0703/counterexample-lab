@@ -71,10 +71,28 @@ def duration(curve, level):
     return total
 
 
+def envelope_durations(curve, slope, levels):
+    """Every segment moves at speed slope. Integrate in the height domain."""
+    # Half-integer extrema are common in integer telemetry. Defer division
+    # until the end of each integral, keeping all intermediate lengths exact.
+    if any(y.denominator > 2 for _, y in curve) or any(
+        z.denominator > 2 for z, _ in levels
+    ):
+        return [duration(curve, z) for z, _ in levels]
+    heights = [int(2 * y) for _, y in curve]
+    segments = [sorted(pair) for pair in adjacent(heights)]
+    times = []
+    for z, _ in levels:
+        level = int(2 * z)
+        total = sum(hi - max(level, lo) for lo, hi in segments if hi > level)
+        times.append(Q(total, 2 * slope))
+    return times
+
+
 def summarize(points, slope, levels):
     def measure(sign):
         curve = envelope(points, slope, sign)
-        times = [duration(curve, level) for level, _ in levels]
+        times = envelope_durations(curve, slope, levels)
         return {
             "waveform": curve,
             "durations": times,
@@ -92,7 +110,9 @@ def summarize(points, slope, levels):
 
 
 def uncertainty(d, a, b, slope, levels):
-    return sum(w * max(0, d - (abs(a - z) + abs(b - z)) / slope) for z, w in levels)
+    return Q(
+        sum(w * max(0, d * slope - abs(a - z) - abs(b - z)) for z, w in levels), slope
+    )
 
 
 def worst_reply(left, right, x, slope, levels):
@@ -103,10 +123,11 @@ def worst_reply(left, right, x, slope, levels):
     high = min(a + slope * (x - t), b + slope * (u - x))
     # Each weighted term is a tent in y. Sum derivative jumps before
     # integrating so coincident thresholds and shoulders contribute once.
-    changes = defaultdict(Q)
-    changes[low] = changes[high] = Q(0)
+    # Accumulate slope times uncertainty to avoid division per event.
+    changes = defaultdict(int)
+    changes[low] = changes[high] = 0
     for z, weight in levels:
-        rate = weight / slope
+        rate = weight
         for d, v in [(x - t, a), (u - x, b)]:
             radius = slope * d - abs(v - z)
             if radius > 0:
@@ -117,8 +138,8 @@ def worst_reply(left, right, x, slope, levels):
     # Start at the first event, even if it precedes the legal interval.
     # Outside all tents both the value and its derivative vanish.
     previous = min(changes)
-    residual = derivative = Q(0)
-    remaining, reply = Q(0), low
+    residual = derivative = 0
+    remaining, reply = 0, low
     for y, jump in sorted(changes.items()):
         if y > high:
             break
@@ -128,10 +149,11 @@ def worst_reply(left, right, x, slope, levels):
         derivative += jump
         previous = y
     return {
-        "time": x,
-        "feasible": [low, high],
-        "worst_reply": reply,
-        "guaranteed_gain": uncertainty(u - t, a, b, slope, levels) - remaining,
+        "time": Q(x),
+        "feasible": [Q(low), Q(high)],
+        "worst_reply": Q(reply),
+        "guaranteed_gain": uncertainty(u - t, a, b, slope, levels)
+        - Q(remaining, slope),
     }
 
 
@@ -144,20 +166,27 @@ def analyze(spec):
     if not isinstance(candidates, list) or not 1 <= len(candidates) <= 64:
         raise ValueError("provide 1..64 candidate times")
     options = []
-    for x in sorted(set(map(rational, candidates))):
+    times = sorted(set(map(rational, candidates)))
+    # Keep original rationals for the final waveform and CLI types. When
+    # possible, use integer arithmetic for all intermediate sweep events.
+    axes = [*times, slope, *(x for pair in points + levels for x in pair)]
+    if all(v.denominator == 1 for v in axes):
+        scan = [(int(t), int(v)) for t, v in points]
+        thresholds = [(int(z), int(w)) for z, w in levels]
+        speed = int(slope)
+        times = list(map(int, times))
+    else:
+        scan, thresholds, speed = points, levels, slope
+    for x in times:
         gap = next(
-            (
-                (left, right)
-                for left, right in adjacent(points)
-                if left[0] < x < right[0]
-            ),
+            ((left, right) for left, right in adjacent(scan) if left[0] < x < right[0]),
             None,
         )
         if gap is None:
             raise ValueError(
                 "each query must fall strictly between consecutive measurements"
             )
-        options.append(worst_reply(*gap, x, slope, levels))
+        options.append(worst_reply(*gap, x, speed, thresholds))
     best = max(options, key=lambda r: r["guaranteed_gain"])
     witness = summarize(
         sorted([*points, (best["time"], best["worst_reply"])]), slope, levels

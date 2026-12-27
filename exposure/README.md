@@ -29,3 +29,11 @@ The planner breaks ties in favor of the largest worst-case reply and then, betwe
 Supply 2–128 increasing `[time, value]` samples, a positive `slope` and 1–16 `[threshold, positive weight]` levels. Optional `candidates` contains 1–64 unmeasured interior times. Use fixed decimals, integers or quoted fractions such as `"1/3"`. Output numbers are exact rational strings. Inconsistent sample pairs are rejected. The optimization is over the supplied times. Readings are exact and there is no physical floor, noise or prior distribution.
 
 The envelopes apply [Lipschitz extension theory](https://people.math.ethz.ch/~lang/rect_notes.pdf). [Level-set estimation](https://proceedings.mlr.press/v151/mason22a.html) studies which points cross a threshold. This experiment instead minimizes worst-case ambiguity in a weighted duration integral.
+
+The implementation can defer division by the common slope until after
+integrating the derivative. Integer telemetry therefore needs no fractions
+inside the sweep. On extremal waveforms every segment has absolute slope
+L. For integer and half-integer heights the calculator adds doubled
+vertical lengths above each level, then divides once by 2L. General
+rational waveforms retain direct time-domain integration. Compare both
+methods on [NOAA water-height observations](../benchmarks/signals/).
